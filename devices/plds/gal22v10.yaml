@@ -1,0 +1,26 @@
+device: GAL22V10
+package: DIP-24
+vcc_nominal: 5.0
+pins:
+total: 24
+vcc:
+gnd:
+dedicated_clock_in: 1          # Used as global CLK for registered OLMCs; also general input
+dedicated_inputs:
+olmcs:
+- { pin: 14, max_product_terms: 8,  registered_capable: true }
+- { pin: 15, max_product_terms: 10, registered_capable: true }
+- { pin: 16, max_product_terms: 12, registered_capable: true }
+- { pin: 17, max_product_terms: 14, registered_capable: true }
+- { pin: 18, max_product_terms: 16, registered_capable: true }
+- { pin: 19, max_product_terms: 16, registered_capable: true }
+- { pin: 20, max_product_terms: 14, registered_capable: true }
+- { pin: 21, max_product_terms: 12, registered_capable: true }
+- { pin: 22, max_product_terms: 10, registered_capable: true }
+- { pin: 23, max_product_terms: 8,  registered_capable: true }
+global_controls:
+async_reset_product_terms: 1   # Shared AR product term across all registered OLMCs
+sync_preset_product_terms: 1   # Shared SP product term across all registered OLMCs
+oe_per_olmc: true              # Each OLMC has 1 dedicated OE product term
+timing:
+t_pd_ns: 15

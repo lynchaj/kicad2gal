@@ -1,0 +1,87 @@
+devices:
+
+=====================================================================
+
+
+Never Consolidatable (Electrical, Bus, Latch, or Timing Constraints)
+
+
+=====================================================================
+
+• name: "74xx05_06_07_OPEN_COLLECTOR"
+part_pattern: "^74(LS|HC|HCT|ALS|F)?0$"
+category: interface_driver
+consolidation_policy: never
+electrical: { output_type: open_collector }
+exclusion_reason: "Open-collector/open-drain output stage (used for wired-AND, pull-up buses, or high-voltage/high-sink drive) cannot be replicated by totem-pole GAL outputs."
+• name: "74xx01_03_26_33_38_OC_GATES"
+part_pattern: "^74(LS|HC|HCT|ALS|F)?(01|03|26|33|38)$"
+category: interface_driver
+consolidation_policy: never
+electrical: { output_type: open_collector }
+exclusion_reason: "Open-collector logic gate cannot be replicated by totem-pole GAL outputs."
+• name: "74xx245_640_645_BUS_TRANSCEIVER"
+part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?(245|640|645)$"
+category: bus_transceiver
+consolidation_policy: never
+electrical: { output_type: tristate_bidirectional }
+exclusion_reason: "Bidirectional data-bus transceiver with DIR/OE control and high-current bus drive cannot be safely absorbed into GAL OLMCs."
+• name: "74xx373_573_75_TRANSPARENT_LATCH"
+part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?(75|373|573)$"
+category: transparent_latch
+consolidation_policy: never
+electrical: { output_type: tristate_totem_pole }
+exclusion_reason: "Level-sensitive transparent latches create combinational feedback loops in edge-triggered GAL macrocells, risking race conditions and oscillation."
+• name: "74xx121_122_123_221_MONOSTABLE"
+part_pattern: "^74(LS|HC|HCT)?(121|122|123|221)$"
+category: analog_timing
+consolidation_policy: never
+electrical: { output_type: totem_pole }
+exclusion_reason: "Monostable multivibrator relies on external RC timing constants."
+
+=====================================================================
+
+
+Conditionally Consolidatable (Allowed ONLY on Pure Digital Nets)
+
+
+=====================================================================
+
+• name: "74xx14_SCHMITT_INV"
+part_pattern: "^(74(LS|HC|HCT|ALS|AC|ACT)?14|CD40106)$"
+category: combinational
+consolidation_policy: conditional
+conditions:
+forbid_passive_rc_on_inputs: true
+forbid_external_connector_inputs: true
+electrical: { output_type: totem_pole, schmitt_trigger: true }
+exclusion_reason: "Schmitt-trigger input connected to RC timing network, reset supervisor, or external switch/connector."
+packages:
+DIP-14:
+vcc: 14
+gnd: 7
+units:
+- { unit: 1, inputs: { A: 1 },  outputs: { Y: 2 },  equation: "Y = !A" }
+- { unit: 2, inputs: { A: 3 },  outputs: { Y: 4 },  equation: "Y = !A" }
+- { unit: 3, inputs: { A: 5 },  outputs: { Y: 6 },  equation: "Y = !A" }
+- { unit: 4, inputs: { A: 9 },  outputs: { Y: 8 },  equation: "Y = !A" }
+- { unit: 5, inputs: { A: 11 }, outputs: { Y: 10 }, equation: "Y = !A" }
+- { unit: 6, inputs: { A: 13 }, outputs: { Y: 12 }, equation: "Y = !A" }
+• name: "74xx132_SCHMITT_NAND2"
+part_pattern: "^(74(LS|HC|HCT|ALS|AC|ACT)?132|CD4093)$"
+category: combinational
+consolidation_policy: conditional
+conditions:
+forbid_passive_rc_on_inputs: true
+forbid_external_connector_inputs: true
+electrical: { output_type: totem_pole, schmitt_trigger: true }
+exclusion_reason: "Schmitt-trigger NAND input connected to RC timing network or external switch/connector."
+packages:
+DIP-14:
+vcc: 14
+gnd: 7
+units:
+- { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = !(A & B)" }
+- { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = !(A & B)" }
+- { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = !(A & B)" }
+- { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = !(A & B)" }

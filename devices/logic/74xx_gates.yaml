@@ -1,0 +1,87 @@
+devices:
+• name: "74xx00_NAND2"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?00|CD4011)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = !(A & B)" }
+- { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = !(A & B)" }
+- { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = !(A & B)" }
+- { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = !(A & B)" }
+• name: "74xx02_NOR2"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?02|CD4001)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 2, B: 3 },   outputs: { Y: 1 },  equation: "Y = !(A | B)" }
+- { unit: 2, inputs: { A: 5, B: 6 },   outputs: { Y: 4 },  equation: "Y = !(A | B)" }
+- { unit: 3, inputs: { A: 8, B: 9 },   outputs: { Y: 10 }, equation: "Y = !(A | B)" }
+- { unit: 4, inputs: { A: 11, B: 12 }, outputs: { Y: 13 }, equation: "Y = !(A | B)" }
+• name: "74xx04_INV"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?04|CD4069)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1 },  outputs: { Y: 2 },  equation: "Y = !A" }
+- { unit: 2, inputs: { A: 3 },  outputs: { Y: 4 },  equation: "Y = !A" }
+- { unit: 3, inputs: { A: 5 },  outputs: { Y: 6 },  equation: "Y = !A" }
+- { unit: 4, inputs: { A: 9 },  outputs: { Y: 8 },  equation: "Y = !A" }
+- { unit: 5, inputs: { A: 11 }, outputs: { Y: 10 }, equation: "Y = !A" }
+- { unit: 6, inputs: { A: 13 }, outputs: { Y: 12 }, equation: "Y = !A" }
+• name: "74xx08_AND2"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?08|CD4081)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = A & B" }
+- { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = A & B" }
+- { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = A & B" }
+- { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = A & B" }
+• name: "74xx32_OR2"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?32|CD4071)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = A | B" }
+- { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = A | B" }
+- { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = A | B" }
+- { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = A | B" }
+• name: "74xx86_XOR2"
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?86|CD4070|CD4030)$"
+category: combinational
+consolidation_policy: always
+electrical: { output_type: totem_pole }
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = A ^ B" }
+- { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = A ^ B" }
+- { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = A ^ B" }
+- { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = A ^ B" }

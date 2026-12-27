@@ -1,0 +1,36 @@
+device: GAL16V8
+package: DIP-20
+vcc_nominal: 5.0
+pins:
+total: 20
+vcc:
+gnd:
+dedicated_clock_in: 1          # Used as CLK in Registered mode; general input in Simple/Complex
+dedicated_oe_in: 11            # Used as global /OE in Registered mode; general input otherwise
+dedicated_inputs:
+olmcs:
+- { pin: 12, max_product_terms: 8, registered_capable: true }
+- { pin: 13, max_product_terms: 8, registered_capable: true }
+- { pin: 14, max_product_terms: 8, registered_capable: true }
+- { pin: 15, max_product_terms: 8, registered_capable: true }
+- { pin: 16, max_product_terms: 8, registered_capable: true }
+- { pin: 17, max_product_terms: 8, registered_capable: true }
+- { pin: 18, max_product_terms: 8, registered_capable: true }
+- { pin: 19, max_product_terms: 8, registered_capable: true }
+modes:
+simple:
+max_product_terms_per_olmc: 8
+olmc_feedback_allowed: false # Pins 15 and 16 cannot feed back in Simple mode
+complex:
+max_product_terms_per_olmc: 7 # 1 product term reserved per OLMC for individual /OE
+olmc_feedback_allowed: true  # Pins 12 and 19 cannot feed back in Complex mode
+registered:
+max_product_terms_registered: 8
+max_product_terms_combinational: 7
+global_clock_pin: 1
+global_oe_pin: 11
+global_controls:
+async_reset_product_terms: 0
+sync_preset_product_terms: 0
+timing:
+t_pd_ns: 15
