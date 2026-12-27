@@ -1,0 +1,167 @@
+=====================================================================
+
+
+kicad2gal Configuration Template
+
+
+Copy to kicad2gal.yaml in your KiCad project directory to customize
+
+
+voltage-domain rules, component overrides, and GAL packing behavior.
+
+
+=====================================================================
+
+project:
+name: "my_retro_sbc"
+output_dir: "./gal_consolidation"
+
+---------------------------------------------------------------------
+
+
+1. Power Rails & Voltage-Domain Safety Rules
+
+
+---------------------------------------------------------------------
+
+voltage_domains:
+
+Rails treated as 5V TTL/CMOS compatible (safe for GAL VCC and I/O)
+
+5v_rails: ["+5V", "VCC", "VDD_5V"]
+
+Rails treated as 3.3V domains (GAL outputs cannot drive these
+
+
+directly unless explicitly marked 5V-tolerant below)
+
+3v3_rails: ["+3V3", "3V3", "VDD_3V3", "VDD"]
+
+Allow 3.3V outputs to directly feed 5V GAL inputs (V_IH >= 2.0V)
+
+allow_3v3_to_5v_gal_input: true
+
+Specific non-5V ICs or nets that ARE 5V-tolerant on their inputs
+
+
+(e.g., 74LVC1G14, 74AHCT buffers, or specific 5V-tolerant MCU pins)
+
+5v_tolerant_components:
+• "U14"               # Example: 74LVC1G14 Schmitt buffer
+5v_tolerant_nets:
+• "UART_RX_3V3"
+
+---------------------------------------------------------------------
+
+
+2. Component Overrides (Force Keep or Force Allow)
+
+
+---------------------------------------------------------------------
+
+components:
+
+Reference designators that must NEVER be absorbed or eliminated
+
+exclude_refs:
+• "U1"                # CPU
+• "U2"                # ROM
+• "U3"                # SRAM
+• "U8"                # Keep discrete 74LS04 near crystal oscillator
+
+Force-allow conditional ICs when you know the circuit is safe
+
+
+(e.g., a 74LS74 whose clock looks unusual to static analysis)
+
+force_include_refs: []
+
+Treat specific pins/nets on an IC as intentionally unused ("Don't Care")
+
+
+so the whole-chip elimination rule can still remove the package
+
+ignore_unused_units:
+"U9":             # Unit 4 of U9 is spare/unconnected
+
+---------------------------------------------------------------------
+
+
+3. Clock & Reset Net Hints (For Sequential / Registered Packing)
+
+
+---------------------------------------------------------------------
+
+timing_and_clocks:
+
+Primary system clocks eligible for GAL Pin 1 dedicated clock inputs
+
+global_clocks:
+• "CLK"
+• "CPU_CLK"
+• "PHI2"
+
+Global active-low or active-high resets eligible for GAL22V10 AR pin
+
+global_resets:
+• "/RESET"
+• "RESET_N"
+
+Maximum allowed cascading GAL stages for pure combinational paths
+
+
+(1 = single GAL t_PD ~15ns; 2 = up to two GALs in series ~30ns)
+
+max_combinational_gal_depth: 2
+
+---------------------------------------------------------------------
+
+
+4. Solver & Multi-GAL Partitioning Preferences
+
+
+---------------------------------------------------------------------
+
+solver:
+
+Allowed target PLD devices
+
+allowed_devices:
+• "GAL16V8"
+• "GAL22V10"
+
+Objective function weights (higher penalty = stronger avoidance)
+
+weights:
+eliminated_ic_reward: 100     # Reward per completely removed source IC
+gal16v8_cost: 35              # Cost to add one GAL16V8
+gal22v10_cost: 45             # Cost to add one GAL22V10
+inter_gal_bridge_cost: 5      # Penalty per cut net spanning two GALs
+
+Reserve spare pins on generated GALs for future board revisions
+
+reserve_spare_inputs: 1
+reserve_spare_olmcs: 1
+
+Solver timeout in seconds
+
+max_solve_time_sec: 30
+
+---------------------------------------------------------------------
+
+
+5. Output & Compiler Options
+
+
+---------------------------------------------------------------------
+
+output:
+generate_report_md: true
+generate_truth_table_csv: true
+generate_cupl_pld: true
+generate_jedec: true
+
+Path or command name for external JEDEC compiler backend
+
+jedec_compiler: "galasm"
+gal_speed_grade_ns: 15          # Used for propagation delay estimates

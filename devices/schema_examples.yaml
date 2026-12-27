@@ -1,0 +1,103 @@
+=====================================================================
+
+
+Example 1: PLD Target Definition (devices/plds/gal22v10.yaml)
+
+
+=====================================================================
+
+device: GAL22V10
+package: DIP-24
+vcc_nominal: 5.0
+pins:
+total: 24
+vcc:
+gnd:
+dedicated_clock_in: 1          # Also usable as general input
+dedicated_inputs:
+olmcs:
+- { pin: 14, max_product_terms: 8,  registered_capable: true }
+- { pin: 15, max_product_terms: 10, registered_capable: true }
+- { pin: 16, max_product_terms: 12, registered_capable: true }
+- { pin: 17, max_product_terms: 14, registered_capable: true }
+- { pin: 18, max_product_terms: 16, registered_capable: true }
+- { pin: 19, max_product_terms: 16, registered_capable: true }
+- { pin: 20, max_product_terms: 14, registered_capable: true }
+- { pin: 21, max_product_terms: 12, registered_capable: true }
+- { pin: 22, max_product_terms: 10, registered_capable: true }
+- { pin: 23, max_product_terms: 8,  registered_capable: true }
+global_controls:
+async_reset_product_terms: 1   # Shared AR across all registered OLMCs
+sync_preset_product_terms: 1   # Shared SP across all registered OLMCs
+oe_per_olmc: true              # Each OLMC has its own 1-term OE
+timing:
+t_pd_ns: 15                    # Standard -15 grade propagation delay
+
+=====================================================================
+
+
+Example 2: Always Consolidatable IC (devices/logic/74xx04.yaml)
+
+
+=====================================================================
+
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?04|CD4069)$"
+category: combinational
+consolidation_policy: always
+electrical:
+output_type: totem_pole
+schmitt_trigger: false
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- { unit: 1, inputs: { A: 1 }, outputs: { Y: 2 }, equation: "Y = !A" }
+- { unit: 2, inputs: { A: 3 }, outputs: { Y: 4 }, equation: "Y = !A" }
+- { unit: 3, inputs: { A: 5 }, outputs: { Y: 6 }, equation: "Y = !A" }
+- { unit: 4, inputs: { A: 9 }, outputs: { Y: 8 }, equation: "Y = !A" }
+- { unit: 5, inputs: { A: 11 }, outputs: { Y: 10 }, equation: "Y = !A" }
+- { unit: 6, inputs: { A: 13 }, outputs: { Y: 12 }, equation: "Y = !A" }
+
+=====================================================================
+
+
+Example 3: Conditionally Consolidatable IC (devices/logic/74xx74.yaml)
+
+
+=====================================================================
+
+part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?74|CD4013)$"
+category: sequential_dff
+consolidation_policy: conditional
+conditions:
+require_synchronous_clock: true      # Reject ripple/gated clocks
+allow_async_clear: global_only       # Maps to GAL22V10 AR if shared
+allow_async_preset: global_only      # Maps to GAL22V10 SP if shared
+forbid_q_and_qn_simultaneous: false  # Uses 2 OLMCs if both Q and /Q used
+packages:
+DIP-14:
+vcc:
+gnd:
+units:
+- unit: 1
+inputs: { CLR_N: 1, D: 2, CLK: 3, PRE_N: 4 }
+outputs: { Q: 5, Q_N: 6 }
+behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
+- unit: 2
+inputs: { CLR_N: 13, D: 12, CLK: 11, PRE_N: 10 }
+outputs: { Q: 9, Q_N: 8 }
+behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
+
+=====================================================================
+
+
+Example 4: Never Consolidatable IC (devices/logic/74xx06.yaml)
+
+
+=====================================================================
+
+part_pattern: "^74(LS|HC|HCT)?0$"
+category: interface_driver
+consolidation_policy: never
+exclusion_reason: "Open-collector/open-drain high-voltage/high-sink output stage cannot be replicated by standard totem-pole GAL outputs."
