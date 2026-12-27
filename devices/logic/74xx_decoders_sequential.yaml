@@ -1,88 +1,91 @@
 devices:
-• name: "74xx138_DEC3TO8"
-part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?138$"
-category: combinational
-consolidation_policy: always
-electrical: { output_type: totem_pole }
-packages:
-DIP-16:
-vcc:
-gnd:
-units:
-- unit: 1
-inputs: { A: 1, B: 2, C: 3, G2A_N: 4, G2B_N: 5, G1: 6 }
-outputs: { Y0_N: 15, Y1_N: 14, Y2_N: 13, Y3_N: 12, Y4_N: 11, Y5_N: 10, Y6_N: 9, Y7_N: 7 }
-equations:
-Y0_N: "!(G1 & !G2A_N & !G2B_N & !C & !B & !A)"
-Y1_N: "!(G1 & !G2A_N & !G2B_N & !C & !B &  A)"
-Y2_N: "!(G1 & !G2A_N & !G2B_N & !C &  B & !A)"
-Y3_N: "!(G1 & !G2A_N & !G2B_N & !C &  B &  A)"
-Y4_N: "!(G1 & !G2A_N & !G2B_N &  C & !B & !A)"
-Y5_N: "!(G1 & !G2A_N & !G2B_N &  C & !B &  A)"
-Y6_N: "!(G1 & !G2A_N & !G2B_N &  C &  B & !A)"
-Y7_N: "!(G1 & !G2A_N & !G2B_N &  C &  B &  A)"
-• name: "74xx139_DUAL_DEC2TO4"
-part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?139$"
-category: combinational
-consolidation_policy: always
-electrical: { output_type: totem_pole }
-packages:
-DIP-16:
-vcc:
-gnd:
-units:
-- unit: 1
-inputs: { G_N: 1, A: 2, B: 3 }
-outputs: { Y0_N: 4, Y1_N: 5, Y2_N: 6, Y3_N: 7 }
-equations:
-Y0_N: "!(!G_N & !B & !A)"
-Y1_N: "!(!G_N & !B &  A)"
-Y2_N: "!(!G_N &  B & !A)"
-Y3_N: "!(!G_N &  B &  A)"
-- unit: 2
-inputs: { G_N: 15, A: 14, B: 13 }
-outputs: { Y0_N: 12, Y1_N: 11, Y2_N: 10, Y3_N: 9 }
-equations:
-Y0_N: "!(!G_N & !B & !A)"
-Y1_N: "!(!G_N & !B &  A)"
-Y2_N: "!(!G_N &  B & !A)"
-Y3_N: "!(!G_N &  B &  A)"
-• name: "74xx74_DUAL_DFF"
-part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?74|CD4013)$"
-category: sequential_dff
-consolidation_policy: conditional
-conditions:
-require_synchronous_clock: true
-allow_async_clear: global_only
-allow_async_preset: global_only
-electrical: { output_type: totem_pole }
-packages:
-DIP-14:
-vcc:
-gnd:
-units:
-- unit: 1
-inputs: { CLR_N: 1, D: 2, CLK: 3, PRE_N: 4 }
-outputs: { Q: 5, Q_N: 6 }
-behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
-- unit: 2
-inputs: { CLR_N: 13, D: 12, CLK: 11, PRE_N: 10 }
-outputs: { Q: 9, Q_N: 8 }
-behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
-• name: "74xx273_OCTAL_DFF_CLR"
-part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?273$"
-category: sequential_dff
-consolidation_policy: conditional
-conditions:
-require_synchronous_clock: true
-allow_async_clear: global_only
-electrical: { output_type: totem_pole }
-packages:
-DIP-20:
-vcc:
-gnd:
-units:
-- unit: 1
-inputs: { MR_N: 1, CLK: 11, D0: 3, D1: 4, D2: 7, D3: 8, D4: 13, D5: 14, D6: 17, D7: 18 }
-outputs: { Q0: 2, Q1: 5, Q2: 6, Q3: 9, Q4: 12, Q5: 15, Q6: 16, Q7: 19 }
-behavior: "DFF_OCTAL_POSEDGE(D, CLK, !MR_N, 0)"
+  - name: "74xx138_DEC3TO8"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?138$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { A: 1, B: 2, C: 3, G2A_N: 4, G2B_N: 5, G1: 6 }
+            outputs: { Y0_N: 15, Y1_N: 14, Y2_N: 13, Y3_N: 12, Y4_N: 11, Y5_N: 10, Y6_N: 9, Y7_N: 7 }
+            equations:
+              Y0_N: "!(G1 & !G2A_N & !G2B_N & !C & !B & !A)"
+              Y1_N: "!(G1 & !G2A_N & !G2B_N & !C & !B &  A)"
+              Y2_N: "!(G1 & !G2A_N & !G2B_N & !C &  B & !A)"
+              Y3_N: "!(G1 & !G2A_N & !G2B_N & !C &  B &  A)"
+              Y4_N: "!(G1 & !G2A_N & !G2B_N &  C & !B & !A)"
+              Y5_N: "!(G1 & !G2A_N & !G2B_N &  C & !B &  A)"
+              Y6_N: "!(G1 & !G2A_N & !G2B_N &  C &  B & !A)"
+              Y7_N: "!(G1 & !G2A_N & !G2B_N &  C &  B &  A)"
+
+  - name: "74xx139_DUAL_DEC2TO4"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?139$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { G_N: 1, A: 2, B: 3 }
+            outputs: { Y0_N: 4, Y1_N: 5, Y2_N: 6, Y3_N: 7 }
+            equations:
+              Y0_N: "!(!G_N & !B & !A)"
+              Y1_N: "!(!G_N & !B &  A)"
+              Y2_N: "!(!G_N &  B & !A)"
+              Y3_N: "!(!G_N &  B &  A)"
+          - unit: 2
+            inputs: { G_N: 15, A: 14, B: 13 }
+            outputs: { Y0_N: 12, Y1_N: 11, Y2_N: 10, Y3_N: 9 }
+            equations:
+              Y0_N: "!(!G_N & !B & !A)"
+              Y1_N: "!(!G_N & !B &  A)"
+              Y2_N: "!(!G_N &  B & !A)"
+              Y3_N: "!(!G_N &  B &  A)"
+
+  - name: "74xx74_DUAL_DFF"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?74|CD4013)$"
+    category: sequential_dff
+    consolidation_policy: conditional
+    conditions:
+      require_synchronous_clock: true
+      allow_async_clear: global_only
+      allow_async_preset: global_only
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - unit: 1
+            inputs: { CLR_N: 1, D: 2, CLK: 3, PRE_N: 4 }
+            outputs: { Q: 5, Q_N: 6 }
+            behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
+          - unit: 2
+            inputs: { CLR_N: 13, D: 12, CLK: 11, PRE_N: 10 }
+            outputs: { Q: 9, Q_N: 8 }
+            behavior: "DFF_POSEDGE(D, CLK, !CLR_N, !PRE_N)"
+
+  - name: "74xx273_OCTAL_DFF_CLR"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?273$"
+    category: sequential_dff
+    consolidation_policy: conditional
+    conditions:
+      require_synchronous_clock: true
+      allow_async_clear: global_only
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-20:
+        vcc: 20
+        gnd: 10
+        units:
+          - unit: 1
+            inputs: { MR_N: 1, CLK: 11, D0: 3, D1: 4, D2: 7, D3: 8, D4: 13, D5: 14, D6: 17, D7: 18 }
+            outputs: { Q0: 2, Q1: 5, Q2: 6, Q3: 9, Q4: 12, Q5: 15, Q6: 16, Q7: 19 }
+            behavior: "DFF_OCTAL_POSEDGE(D, CLK, !MR_N, 0)"

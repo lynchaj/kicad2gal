@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from kicad2gal.exporters.cupl_jedec import export_cupl_and_jedec, sanitize_cupl_name
+from kicad2gal.exporters.report import export_markdown_report
+from kicad2gal.exporters.truth_table import export_truth_table_csv
+from kicad2gal.models import (
+    ComponentUnit,
+    ConsolidationStatus,
+    Net,
+    PhysicalComponent,
+    PinConnection,
+    VoltageDomain,
+)
+from kicad2gal.rules.device_loader import load_device_registry
+from kicad2gal.rules.exclusion_engine import RuleAuditConfig, evaluate_components
+from kicad2gal.solver.packer import SolverConfig, solve_gal_consolidation
+from kicad2gal.synthesis.boolean_expr import const, minimize_to_sop, parse_equation_rhs, var
+from kicad2gal.synthesis.graph_builder import build_logic_cones
+
+DEVICES_DIR = Path(__file__).resolve().parents[1] / "devices"
+
+def test_boolean_minimization_and_constant_folding() -> None:
+    # !(1 & !0 & !A & B) -> A | !B
+    ast = parse_equation_rhs(
+        "!(G1 & !G2A_N & !A & B)",
+        {"G1": const(True), "G2A_N": const(False), "A": var("A"), "B": var("B")},
+    )
+    active_vars, sop = minimize_to_sop(ast)
+    assert active_vars == ["A", "B"]
+    assert sop == ["!B", "A"]
+
+def test_cupl_identifier_sanitization() -> None:
+    assert sanitize_cupl_name("~{CS_ROM}") == "nCS_ROM"
+    assert sanitize_cupl_name("04_Memory:~{CS_RAM}") == "nCS_RAM"
+    assert len(sanitize_cupl_name("Net-(73.660_97.790)")) <= 8
+
+def test_exclusion_rules_and_gal_packing(tmp_path: Path) -> None:
+    registry = load_device_registry(DEVICES_DIR)
+    assert "GAL16V8" in registry.plds
+    assert "GAL22V10" in registry.plds
+
+    # Synthetic 5V 74LS32 OR gate driving an external ROM chip select
+    u_or = PhysicalComponent(
+        ref="U1",
+        value="74LS32",
+        lib_id="74xx:74LS32",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                unit_number=1,
+                pins={
+                    "1": PinConnection("1", "A", "A15"),
+                    "2": PinConnection("2", "B", "~{MREQ}"),
+                    "3": PinConnection("3", "Y", "~{CS_ROM}"),
+                },
+            )
+        },
+    )
+    # Synthetic 74LS06 open-collector driver (must be excluded)
+    u_oc = PhysicalComponent(
+        ref="U2",
+        value="74LS06",
+        lib_id="74xx:74LS06",
+        voltage_domain=VoltageDomain.V5,
+    )
+    u_rom = PhysicalComponent(
+        ref="U3",
+        value="28C256",
+        lib_id="Memory_EEPROM:28C256",
+        voltage_domain=VoltageDomain.V5,
+    )
+
+    components = {"U1": u_or, "U2": u_oc, "U3": u_rom}
+    nets = {
+        "A15": Net(name="A15", receivers=[("U1", "1")]),
+        "~{MREQ}": Net(name="~{MREQ}", receivers=[("U1", "2")]),
+        "~{CS_ROM}": Net(name="~{CS_ROM}", drivers=[("U1", "3")], receivers=[("U3", "20")]),
+    }
+
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    assert u_or.status == ConsolidationStatus.ELIGIBLE
+    assert u_oc.status == ConsolidationStatus.EXCLUDED_DEVICE_RULE
+
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].output_net == "~{CS_ROM}"
+    assert cones[0].sop_terms == ["A15", "~{MREQ}"]
+
+    plan = solve_gal_consolidation("test_board", components, cones, registry.plds, SolverConfig())
+    assert [c.ref for c in plan.eliminated_components] == ["U1"]
+    assert len(plan.synthesized_gals) == 1
+
+    report = export_markdown_report(plan, tmp_path)
+    csv_out = export_truth_table_csv(plan.synthesized_gals[0], tmp_path)
+    pld_out, _ = export_cupl_and_jedec(plan.synthesized_gals[0], "test_board", tmp_path, compile_jedec=False)
+
+    assert report.exists()
+    assert csv_out.exists()
+    assert "nCS_ROM = A15 + nMREQ" in pld_out.read_text(encoding="utf-8")
