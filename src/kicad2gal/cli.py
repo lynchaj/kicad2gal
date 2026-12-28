@@ -17,7 +17,7 @@ from kicad2gal.synthesis.graph_builder import build_logic_cones
 
 app = typer.Typer(
     name="kicad2gal",
-    help="Consolidate KiCad 10 discrete 74xx/CD4xxx glue logic into GAL16V8 and GAL22V10 PLDs.",
+    help="Consolidate KiCad (v4-v10) discrete 74xx/CD4xxx glue logic into GAL16V8 and GAL22V10 PLDs.",
     no_args_is_help=True,
 )
 
@@ -59,7 +59,7 @@ def list_devices(
 
 @app.command("analyze")
 def analyze_schematic(
-    schematic: Path = typer.Argument(..., exists=True, help="Root KiCad 10 .kicad_sch file"),
+    schematic: Path = typer.Argument(..., exists=True, help="Root KiCad schematic (.kicad_sch for v6-v10, or .sch for v4-v5)"),
     config_path: Path = typer.Option(Path("kicad2gal.yaml"), "--config", "-c", help="Project YAML config"),
     devices_dir: Path = typer.Option(DEFAULT_DEVICES_DIR, "--devices-dir", help="Path to devices/"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show non-logic components too"),
@@ -91,7 +91,7 @@ def analyze_schematic(
 
 @app.command("build")
 def build_consolidation(
-    schematic: Path = typer.Argument(..., exists=True, help="Root KiCad 10 .kicad_sch file"),
+    schematic: Path = typer.Argument(..., exists=True, help="Root KiCad schematic (.kicad_sch for v6-v10, or .sch for v4-v5)"),
     config_path: Path = typer.Option(Path("kicad2gal.yaml"), "--config", "-c", help="Project YAML config"),
     output_dir: Path = typer.Option(Path("./gal_consolidation"), "--output-dir", "-o", help="Output folder"),
     devices_dir: Path = typer.Option(DEFAULT_DEVICES_DIR, "--devices-dir", help="Path to devices/"),

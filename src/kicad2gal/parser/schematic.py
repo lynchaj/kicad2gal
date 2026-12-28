@@ -38,6 +38,11 @@ class ParsedSchematic:
 
 def parse_kicad_project(root_schematic: Path) -> ParsedSchematic:
     """Parses a KiCad 10 root schematic and all hierarchical sub-sheets."""
+    if root_schematic.suffix.lower() == ".sch":
+        from kicad2gal.parser.legacy_sch import parse_legacy_sch_project
+        proj_name, comps, nets, _ = parse_legacy_sch_project(root_schematic)
+        return ParsedSchematic(project_name=proj_name, components=comps, nets=nets)
+
     root_path = root_schematic.resolve()
     project_name = root_path.stem
     components: dict[str, PhysicalComponent] = {}
@@ -117,8 +122,8 @@ def _parse_sheet_recursive(
         _extract_placed_symbol(sym, lib_symbols, conn, no_connects, sheet_prefix, components, nets)
 
     for sheet in tree.find_all("sheet"):
-        sub_file = _get_property(sheet, "Sheetfile")
-        sub_name = _get_property(sheet, "Sheetname") or Path(sub_file).stem
+        sub_file = _get_property(sheet, "Sheetfile") or _get_property(sheet, "Sheet file")
+        sub_name = _get_property(sheet, "Sheetname") or _get_property(sheet, "Sheet name") or Path(sub_file).stem
         if sub_file:
             next_prefix = f"{sheet_prefix}/{sub_name}".strip("/")
             _parse_sheet_recursive(sheet_path.parent / sub_file, next_prefix, components, nets, visited)

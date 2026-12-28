@@ -231,3 +231,132 @@ def test_bjt_inverter_point_to_point_vs_external_bus(tmp_path: Path) -> None:
     export_markdown_report(plan, out_dir)
     pld_path, _ = export_cupl_and_jedec(plan.synthesized_gals[0], "bjt_board", out_dir, compile_jedec=False)
     assert "BOARD_73 = /SIG_IN * EXT_IRQ" in pld_path.read_text(encoding="utf-8")
+
+def test_legacy_kicad5_sch_and_cache_lib(tmp_path: Path) -> None:
+    """Verifies KiCad 4/5 .sch + -cache.lib parsing, hierarchical sub-sheets, and GAL synthesis."""
+    root_sch = tmp_path / "s100_legacy.sch"
+    sub_sch = tmp_path / "io_decode.sch"
+    cache_lib = tmp_path / "s100_legacy-cache.lib"
+
+    cache_lib.write_text(
+        """EESchema-LIBRARY Version 2.4
+#encoding utf-8
+DEF 74LS00 U 0 30 Y Y 4 F N
+F0 "U" 0 150 50 H V C CNN
+F1 "74LS00" 0 -150 50 H V C CNN
+DRAW
+X ~ 1 -300 100 100 R 50 50 1 1 I
+X ~ 2 -300 -100 100 R 50 50 1 1 I
+X ~ 3 300 0 100 L 50 50 1 1 O
+X GND 7 0 -300 100 U 50 50 0 1 W
+X VCC 14 0 300 100 D 50 50 0 1 W
+ENDDRAW
+ENDDEF
+DEF 28C256 U 0 40 Y Y 1 F N
+F0 "U" 0 150 50 H V C CNN
+F1 "28C256" 0 -150 50 H V C CNN
+DRAW
+X ~{CE} 20 -400 0 100 R 50 50 1 1 I
+ENDDRAW
+ENDDEF
+#End Library
+""",
+        encoding="utf-8",
+    )
+
+    root_sch.write_text(
+        """EESchema Schematic File Version 4
+LIBS:s100_legacy-cache
+EELAYER 30 0
+EELAYER END
+$Sheet
+S 1000 1000 800 600
+F0 "IODecode" 60
+F1 "io_decode.sch" 60
+$EndSheet
+$Comp
+L Memory_EEPROM:28C256 U2
+U 1 1 5E123456
+P 4000 3000
+F 0 "U2" H 4000 3200 50 0000 C CNN
+F 1 "28C256" H 4000 2800 50 0000 C CNN
+	1    0    0   -1
+$EndComp
+Text GLabel 3600 3000 0 50 BiDi ~ 0
+~{ROM_SEL}
+$EndSCHEMATC
+""",
+        encoding="utf-8",
+    )
+
+    sub_sch.write_text(
+        """EESchema Schematic File Version 4
+LIBS:s100_legacy-cache
+EELAYER 30 0
+EELAYER END
+$Comp
+L 74xx:74LS00 U1
+U 1 1 5E123457
+P 2000 2000
+F 0 "U1" H 2000 2200 50 0000 C CNN
+F 1 "74LS00" H 2000 1800 50 0000 C CNN
+	1    0    0   -1
+$EndComp
+Text GLabel 2000 1700 0 50 Input ~ 0
++5V
+Text GLabel 2000 2300 0 50 Input ~ 0
+GND
+Text GLabel 1700 1900 0 50 BiDi ~ 0
+A15_INV
+Text GLabel 1700 2100 0 50 BiDi ~ 0
+MREQ_INV
+Text GLabel 2300 2000 0 50 BiDi ~ 0
+~{ROM_SEL}
+$EndSCHEMATC
+""",
+        encoding="utf-8",
+    )
+
+    registry = load_device_registry(DEVICES_DIR)
+    parsed = parse_kicad_project(root_sch)
+    matched = evaluate_components(parsed.components, parsed.nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(parsed.components, parsed.nets, matched)
+
+    assert len(cones) == 1
+    assert cones[0].output_net == "~{ROM_SEL}"
+    assert cones[0].sop_terms == ["!A15_INV", "!MREQ_INV"]
+
+    plan = solve_gal_consolidation("s100_legacy", parsed.components, cones, registry.plds, SolverConfig())
+    assert [c.ref for c in plan.eliminated_components] == ["U1"]
+
+def test_kicad6_sheet_file_with_space(tmp_path: Path) -> None:
+    """Verifies KiCad 6/7 'Sheet file' property with space resolves sub-sheets."""
+    root_sch = tmp_path / "k6_root.kicad_sch"
+    sub_sch = tmp_path / "k6_sub.kicad_sch"
+
+    root_sch.write_text(
+        f"""(kicad_sch (version 20211123) (generator eeschema)
+{_MINI_LIB_SYMBOLS}
+  (sheet (at 20 20) (size 30 30)
+    (property "Sheet name" "SubSheet" (id 0) (at 20 19 0))
+    (property "Sheet file" "k6_sub.kicad_sch" (id 1) (at 20 51 0))
+  )
+)""",
+        encoding="utf-8",
+    )
+    sub_sch.write_text(
+        f"""(kicad_sch (version 20211123) (generator eeschema)
+{_MINI_LIB_SYMBOLS}
+  {_placed_sym("74xx:74LS08", "U1", "74LS08", 50.0, 50.0, unit=5)}
+  {_glabel("+5V", 50.0, 37.3)}
+  {_glabel("GND", 50.0, 62.7)}
+  {_placed_sym("74xx:74LS08", "U1", "74LS08", 100.0, 50.0, unit=1)}
+  {_glabel("IN_A", 92.38, 47.46)}
+  {_glabel("IN_B", 92.38, 52.54)}
+  {_glabel("OUT_Y", 107.62, 50.0)}
+)""",
+        encoding="utf-8",
+    )
+
+    parsed = parse_kicad_project(root_sch)
+    assert "U1" in parsed.components
