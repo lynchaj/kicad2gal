@@ -444,3 +444,37 @@ def test_synchronous_74ls163_state_machine_to_gal22v10(tmp_path: Path) -> None:
     assert len(plan.synthesized_gals) == 1
     pld_path, _ = export_cupl_and_jedec(plan.synthesized_gals[0], "bcd_fsm", tmp_path, compile_jedec=True)
     assert pld_path.exists()
+
+def test_negated_xor_and_no_negative_package_reduction() -> None:
+    from kicad2gal.synthesis.boolean_expr import BoolNode, minimize_to_sop, var
+
+    # !(A ^ B) must expand to (!A & !B) | (A & B), never 'b'0
+    xnor_ast = BoolNode("NOT", args=(BoolNode("XOR", args=(var("A"), var("B"))),))
+    _, terms = minimize_to_sop(xnor_ast)
+    assert terms == ["!A & !B", "A & B"]
+
+    # If only 1 gate on a partially constrained chip is eligible (0 removable ICs),
+    # solve_gal_consolidation must NOT add a GAL for a -1 net package reduction.
+    u_partial = PhysicalComponent(
+        ref="U8",
+        value="74LS06",
+        lib_id="74xx:74LS06",
+        voltage_domain=VoltageDomain.V5,
+        status=ConsolidationStatus.ELIGIBLE,
+        units={
+            1: ComponentUnit(1, {"1": PinConnection("1", "A", "IN_1"), "2": PinConnection("2", "Y", "OUT_1")}, is_eligible=True),
+            2: ComponentUnit(2, {"3": PinConnection("3", "A", "IN_2"), "4": PinConnection("4", "Y", "EXT_BUS")}, is_eligible=False),
+        },
+    )
+    cone = LogicCone(
+        output_net="OUT_1",
+        mode=MacrocellMode.COMBINATIONAL,
+        input_nets=["IN_1"],
+        sop_terms=["!IN_1"],
+        product_term_count=1,
+        source_refs={"U8"},
+        source_units={( "U8", 1 )},
+    )
+    plan = solve_gal_consolidation("no_gain", {"U8": u_partial}, [cone], {}, SolverConfig())
+    assert plan.synthesized_gals == []
+    assert plan.eliminated_components == []

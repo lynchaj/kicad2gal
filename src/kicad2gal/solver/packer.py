@@ -151,7 +151,7 @@ def solve_gal_consolidation(
             bridge_nets=[],
         )
 
-    best_score = -10**9
+    best_score = 0
     best_bins: list[_BinState] = []
 
     eligible_set = set(eligible_refs)

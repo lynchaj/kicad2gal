@@ -111,6 +111,8 @@ def _simplify_ast(node: BoolNode) -> BoolNode:
             return _simplify_ast(BoolNode("OR", args=(BoolNode("NOT", args=(inner.args[0],)), BoolNode("NOT", args=(inner.args[1],)))))
         if inner.op == "OR":
             return _simplify_ast(BoolNode("AND", args=(BoolNode("NOT", args=(inner.args[0],)), BoolNode("NOT", args=(inner.args[1],)))))
+        if inner.op == "XOR":
+            return _simplify_ast(BoolNode("XOR", args=(BoolNode("NOT", args=(inner.args[0],)), inner.args[1])))
         return BoolNode("NOT", args=(inner,))
     if node.op in ("AND", "OR"):
         a = _simplify_ast(node.args[0])

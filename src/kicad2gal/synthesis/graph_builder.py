@@ -469,10 +469,13 @@ def _try_expand_pull_resistor(
         if not comp:
             continue
         lib_up = comp.lib_id.upper()
-        if any(tag in lib_up for tag in ("CONN", "JUMPER", "SW_", "SWITCH", "TRANSISTOR", "DIODE", "FET")):
-            return None
+        val_up = comp.value.upper()
         is_resistor = comp.lib_id.endswith(":R") or "-R-" in comp.lib_id or "R_NETWORK" in lib_up
         if not is_resistor:
+            # Only allow standard 74xx/CD4xxx logic gate inputs alongside a pull resistor;
+            # any bus connector, DIN41612 header, switch, or external IC means the net is externally driven!
+            if not (val_up.startswith(("74", "CD40")) or "74" in lib_up or "CD40" in lib_up):
+                return None
             continue
         for unit in comp.units.values():
             other_nets = [p.net_name for p in unit.pins.values() if p.net_name and p.net_name != net_name]
