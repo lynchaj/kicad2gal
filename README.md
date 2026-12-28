@@ -14,8 +14,12 @@ Homebrew computer boards often accumulate a "sea of 74LS/74HCT" glue logic—add
 
 1. **Multi-Generation KiCad Support (v4–v10):** Reads both modern S-expression schematics (`.kicad_sch` from KiCad 6, 7, 8, 9, and 10) and legacy EESchema text schematics (`.sch` + `-cache.lib` from KiCad 4 and 5).
 2. **Per-Unit Absorption:** Absorbs clean gates on partially constrained chips (for example, pulling two spare inverters from a `74HCT14` into a GAL while leaving Schmitt-trigger RC/bus units on the physical IC) and only marks a package for BOM removal when 100% of its active units are absorbed or spare.
-3. **Passive & Open-Collector Folding:** Collapses diode-OR networks (`1N5819`/`1N4148` + pulldown), `0`-ohm tie-high/tie-low jumpers, and point-to-point 5V open-collector inverters (`74LS05`/`06` or `2N3904` stages) into GAL equations while leaving shared external open-collector bus drivers (`~INT`, `~BUSREQ`) intact.
-4. **Electrical & Timing Guardrails:** Excludes bidirectional bus transceivers (`74LS245`), transparent latches (`74LS373`), ripple-clocked flip-flops, and unsafe `5V -> 3.3V` outputs.
+3. **Hardware-Idiom & Passive Folding:** Automatically simplifies real-world retrocomputing circuit patterns:
+   - **Constant & Pull Strapping:** Folds direct `VCC`/`GND` ties, pull-up-only (`1`) and pull-down-only (`0`) undriven pins, `0`-ohm jumpers, and series damping resistors (`<= 330R`).
+   - **Wired & Diode Logic:** Collapses passive **diode-OR** (cathodes + pulldown), **diode-AND** (anodes + pull-up), and multi-driver internal **open-collector wired-AND** buses (`74LS05`/`06`/`01`/`03`/`38` + pull-up) into single SOP equations.
+   - **Point-to-Point Inverters:** Folds internal 5V open-collector gates and single-transistor NPN BJT (`2N3904`) inverters while preserving shared external bus drivers (`~INT`, `~BUSREQ`).
+4. **Synchronous Counters & Registered State Machines:** Synthesizes next-state registered equations (`Q0.R`–`Q3.R`), combinational ripple-carry (`RCO`), feedback loops, and `GAL22V10` global asynchronous reset (`AR`) for synchronous `74LS74`/`174`/`175`/`273`/`374` registers and `74LS161`/`163` 4-bit counters.
+5. **Electrical & Timing Guardrails:** Excludes bidirectional bus transceivers (`74LS245`), transparent latches (`74LS373`), ripple-clocked flip-flops, and unsafe `5V -> 3.3V` outputs.
 
 ---
 
