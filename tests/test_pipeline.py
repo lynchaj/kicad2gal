@@ -81,7 +81,7 @@ def test_exclusion_rules_and_gal_packing(tmp_path: Path) -> None:
 
     matched = evaluate_components(components, nets, registry, RuleAuditConfig())
     assert u_or.status == ConsolidationStatus.ELIGIBLE
-    assert u_oc.status == ConsolidationStatus.EXCLUDED_DEVICE_RULE
+    assert u_oc.status != ConsolidationStatus.ELIGIBLE
 
     cones = build_logic_cones(components, nets, matched)
     assert len(cones) == 1
@@ -99,3 +99,25 @@ def test_exclusion_rules_and_gal_packing(tmp_path: Path) -> None:
     assert report.exists()
     assert csv_out.exists()
     assert "nCS_ROM = A15 + nMREQ" in pld_out.read_text(encoding="utf-8")
+
+def test_pin_locking_configuration() -> None:
+    from kicad2gal.models import LogicCone, MacrocellMode
+    from kicad2gal.solver.packer import _assign_physical_pins
+
+    cone = LogicCone(
+        output_net="04_Memory:~{CS_ROM}",
+        mode=MacrocellMode.COMBINATIONAL,
+        input_nets=["A15", "~{MREQ}"],
+        sop_terms=["A15", "~{MREQ}"],
+        product_term_count=2,
+        source_refs={"U1"},
+    )
+    gal = _assign_physical_pins(
+        "GAL1",
+        "GAL16V8",
+        [cone],
+        {},
+        locks={15: "~{CS_ROM}", 4: "A15"},
+    )
+    assert gal.pinout[15].net_name == "04_Memory:~{CS_ROM}"
+    assert gal.pinout[4].net_name == "A15"

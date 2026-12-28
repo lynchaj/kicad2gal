@@ -1,17 +1,41 @@
 devices:
-  - name: "74xx05_06_07_OPEN_COLLECTOR"
+  - name: "74xx05_06_07_OPEN_COLLECTOR_INV"
     part_pattern: "^74(LS|HC|HCT|ALS|F)?(05|06|07|16|17)$"
-    category: interface_driver
-    consolidation_policy: never
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_point_to_point_output: true
     electrical: { output_type: open_collector }
-    exclusion_reason: "Open-collector output cannot be replicated by totem-pole GAL outputs."
+    exclusion_reason: "Open-collector output drives a shared wired bus, external connector, or non-5V load."
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1 },  outputs: { Y: 2 },  equation: "Y = !A" }
+          - { unit: 2, inputs: { A: 3 },  outputs: { Y: 4 },  equation: "Y = !A" }
+          - { unit: 3, inputs: { A: 5 },  outputs: { Y: 6 },  equation: "Y = !A" }
+          - { unit: 4, inputs: { A: 9 },  outputs: { Y: 8 },  equation: "Y = !A" }
+          - { unit: 5, inputs: { A: 11 }, outputs: { Y: 10 }, equation: "Y = !A" }
+          - { unit: 6, inputs: { A: 13 }, outputs: { Y: 12 }, equation: "Y = !A" }
 
-  - name: "74xx01_03_26_33_38_OC_GATES"
-    part_pattern: "^74(LS|HC|HCT|ALS|F)?(01|03|26|33|38)$"
-    category: interface_driver
-    consolidation_policy: never
+  - name: "74xx01_03_26_38_OC_NAND2"
+    part_pattern: "^74(LS|HC|HCT|ALS|F)?(01|03|26|38)$"
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_point_to_point_output: true
     electrical: { output_type: open_collector }
-    exclusion_reason: "Open-collector logic gate cannot be replicated by totem-pole GAL outputs."
+    exclusion_reason: "Open-collector NAND gate drives a shared wired bus, external connector, or non-5V load."
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = !(A & B)" }
+          - { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = !(A & B)" }
+          - { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = !(A & B)" }
+          - { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = !(A & B)" }
 
   - name: "74xx245_640_645_BUS_TRANSCEIVER"
     part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?(245|640|645)$"

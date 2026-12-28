@@ -4,13 +4,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from kicad2gal.models import (
+    ComponentUnit,
     ConsolidationStatus,
     Net,
     PhysicalComponent,
     VoltageDomain,
 )
 from kicad2gal.rules.device_loader import DeviceRegistry, LogicDeviceSpec
-
 
 @dataclass
 class RuleAuditConfig:
@@ -37,14 +37,13 @@ class RuleAuditConfig:
             tolerant_5v_nets=set(vdom.get("5v_tolerant_nets", []) or []),
         )
 
-
 def evaluate_components(
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     registry: DeviceRegistry,
     config: RuleAuditConfig | None = None,
 ) -> dict[str, LogicDeviceSpec]:
-    """Classifies all schematic components as eligible or excluded with reasons."""
+    """Classifies components and individual units as eligible or excluded."""
     cfg = config or RuleAuditConfig()
     matched_specs: dict[str, LogicDeviceSpec] = {}
 
@@ -52,12 +51,14 @@ def evaluate_components(
         if ref in cfg.exclude_refs:
             comp.status = ConsolidationStatus.EXCLUDED_USER_OVERRIDE
             comp.status_reason = "Explicitly excluded in kicad2gal.yaml (exclude_refs)."
+            _set_all_units(comp, False, comp.status_reason)
             continue
 
         spec = registry.match_logic_device(comp.value, comp.lib_id)
         if not spec:
             comp.status = ConsolidationStatus.EXCLUDED_DEVICE_RULE
             comp.status_reason = f"Non-glue-logic or unsupported device ({comp.value})."
+            _set_all_units(comp, False, comp.status_reason)
             continue
 
         matched_specs[ref] = spec
@@ -66,32 +67,40 @@ def evaluate_components(
         if ref in cfg.force_include_refs:
             comp.status = ConsolidationStatus.ELIGIBLE
             comp.status_reason = "Force-included by user configuration."
+            _set_all_units(comp, True, comp.status_reason)
             continue
 
         if spec.consolidation_policy == "never":
             comp.status = ConsolidationStatus.EXCLUDED_DEVICE_RULE
             comp.status_reason = spec.exclusion_reason or f"{spec.name} is never consolidatable."
+            _set_all_units(comp, False, comp.status_reason)
             continue
 
         if not _check_voltage_safety(comp, nets, cfg):
+            _set_all_units(comp, False, comp.status_reason)
             continue
 
         if spec.consolidation_policy == "conditional":
-            if not _check_conditional_topology(comp, spec, nets, components):
-                continue
+            _evaluate_units_conditionally(comp, spec, nets, components)
+            continue
 
         comp.status = ConsolidationStatus.ELIGIBLE
         comp.status_reason = f"Eligible ({spec.name}, {comp.voltage_domain.value})."
+        _set_all_units(comp, True, comp.status_reason)
 
     return matched_specs
 
+def _set_all_units(comp: PhysicalComponent, eligible: bool, reason: str) -> None:
+    for unit in comp.units.values():
+        if not unit.is_unused:
+            unit.is_eligible = eligible
+            unit.exclusion_reason = "" if eligible else reason
 
 def _apply_user_unused_overrides(comp: PhysicalComponent, cfg: RuleAuditConfig) -> None:
     ignored_units = cfg.ignore_unused_units.get(comp.ref, set())
     for unit_num in ignored_units:
         if unit_num in comp.units:
             comp.units[unit_num].is_unused = True
-
 
 def _check_voltage_safety(
     comp: PhysicalComponent,
@@ -103,7 +112,6 @@ def _check_voltage_safety(
         comp.status_reason = "IC is powered by 3.3V domain; cannot be absorbed into a 5V GAL."
         return False
 
-    # Check if any active output of this IC feeds a 3.3V receiver without 5V tolerance
     for unit in comp.units.values():
         if unit.is_unused:
             continue
@@ -126,75 +134,86 @@ def _check_voltage_safety(
                     return False
     return True
 
-
-def _check_conditional_topology(
+def _evaluate_units_conditionally(
     comp: PhysicalComponent,
     spec: LogicDeviceSpec,
     nets: dict[str, Net],
     components: dict[str, PhysicalComponent],
-) -> bool:
+) -> None:
+    """Evaluates each functional unit independently so clean gates can be absorbed."""
     conds = spec.conditions
+    is_open_collector = spec.electrical.get("output_type") == "open_collector"
+    eligible_units: list[int] = []
+    excluded_reasons: list[str] = []
 
-    if conds.get("forbid_passive_rc_on_inputs") or conds.get("forbid_external_connector_inputs"):
-        for unit in comp.units.values():
-            if unit.is_unused:
-                continue
-            for pin in unit.pins.values():
-                if not pin.net_name or pin.net_name not in nets:
-                    continue
-                net = nets[pin.net_name]
-                if (comp.ref, pin.pin_number) not in net.receivers:
-                    continue
-                if conds.get("forbid_passive_rc_on_inputs") and net.has_passive_rc:
-                    comp.status = ConsolidationStatus.EXCLUDED_RC_OR_ANALOG
-                    comp.status_reason = (
-                        f"Schmitt-trigger input on net '{net.name}' connects to passive RC network."
-                    )
-                    return False
-                if conds.get("forbid_external_connector_inputs") and net.connects_to_external_io:
-                    comp.status = ConsolidationStatus.EXCLUDED_RC_OR_ANALOG
-                    comp.status_reason = (
-                        f"Schmitt-trigger input on net '{net.name}' connects directly to external I/O connector."
-                    )
-                    return False
+    for unum, unit in sorted(comp.units.items()):
+        sig_pins = [p for p in unit.pins.values() if p.pin_name.upper() not in ("VCC", "VDD", "GND", "VSS")]
+        if not sig_pins or unit.is_unused:
+            unit.is_unused = True
+            unit.is_eligible = False
+            continue
 
-    if conds.get("require_synchronous_clock"):
-        if not _has_clean_synchronous_clock(comp, nets, components):
-            return False
+        unit_ok, reason = _audit_single_unit(comp, unit, conds, is_open_collector, nets, components)
+        unit.is_eligible = unit_ok
+        unit.exclusion_reason = "" if unit_ok else reason
+        if unit_ok:
+            eligible_units.append(unum)
+        else:
+            excluded_reasons.append(f"Unit {unum}: {reason}")
 
-    return True
+    if eligible_units:
+        comp.status = ConsolidationStatus.ELIGIBLE
+        if excluded_reasons:
+            comp.status_reason = (
+                f"Partially eligible (units {eligible_units} absorbed; " + "; ".join(excluded_reasons) + ")"
+            )
+        else:
+            comp.status_reason = f"Eligible ({spec.name}, {comp.voltage_domain.value})."
+    else:
+        comp.status = (
+            ConsolidationStatus.EXCLUDED_TOPOLOGY_ASYNC
+            if conds.get("require_synchronous_clock")
+            else ConsolidationStatus.EXCLUDED_RC_OR_ANALOG
+        )
+        comp.status_reason = "; ".join(excluded_reasons) or spec.exclusion_reason
 
-
-def _has_clean_synchronous_clock(
+def _audit_single_unit(
     comp: PhysicalComponent,
+    unit: ComponentUnit,
+    conds: dict[str, Any],
+    is_open_collector: bool,
     nets: dict[str, Net],
     components: dict[str, PhysicalComponent],
-) -> bool:
-    clk_nets: set[str] = set()
-    for unit in comp.units.values():
-        if unit.is_unused:
+) -> tuple[bool, str]:
+    for pin in unit.pins.values():
+        if not pin.net_name or pin.net_name not in nets:
             continue
+        net = nets[pin.net_name]
+        is_driver = (comp.ref, pin.pin_number) in net.drivers
+        is_receiver = (comp.ref, pin.pin_number) in net.receivers
+
+        if is_receiver:
+            if conds.get("forbid_passive_rc_on_inputs") and net.has_passive_rc:
+                return False, f"Input net '{net.name}' connects to passive RC network."
+            if conds.get("forbid_external_connector_inputs") and net.connects_to_external_io:
+                return False, f"Input net '{net.name}' connects to external I/O connector."
+
+        if is_driver and (is_open_collector or conds.get("require_point_to_point_output")):
+            if len(net.drivers) > 1:
+                return False, f"Open-collector output '{net.name}' is a shared multi-driver wired bus."
+            if net.connects_to_external_io:
+                return False, f"Open-collector output '{net.name}' is exposed on external connector."
+
+    if conds.get("require_synchronous_clock"):
         for pin in unit.pins.values():
             if pin.pin_name.upper() in ("CLK", "CP") and pin.net_name:
-                clk_nets.add(pin.net_name)
+                net = nets.get(pin.net_name)
+                if not net:
+                    continue
+                for drv_ref, _ in net.drivers:
+                    drv_comp = components.get(drv_ref)
+                    if drv_comp and any(tag in drv_comp.value.upper() for tag in ("74", "CD40")):
+                        if not any(osc in drv_comp.lib_id.upper() for osc in ("OSCILLATOR", "CXO")):
+                            return False, f"Clock net '{pin.net_name}' driven by discrete logic ({drv_ref})."
 
-    if len(clk_nets) > 1:
-        comp.status = ConsolidationStatus.EXCLUDED_TOPOLOGY_ASYNC
-        comp.status_reason = f"Multiple independent clock nets ({sorted(clk_nets)}) cannot share single GAL clock."
-        return False
-
-    for clk_name in clk_nets:
-        net = nets.get(clk_name)
-        if not net:
-            continue
-        for drv_ref, _ in net.drivers:
-            drv_comp = components.get(drv_ref)
-            if drv_comp and any(tag in drv_comp.value.upper() for tag in ("74", "CD40")):
-                # Driven by discrete logic (gated clock or ripple counter)
-                if not any(osc in drv_comp.lib_id.upper() for osc in ("OSCILLATOR", "CXO")):
-                    comp.status = ConsolidationStatus.EXCLUDED_TOPOLOGY_ASYNC
-                    comp.status_reason = (
-                        f"Clock net '{clk_name}' is driven by discrete logic ({drv_ref}), indicating gated/ripple clocking."
-                    )
-                    return False
-    return True
+    return True, ""

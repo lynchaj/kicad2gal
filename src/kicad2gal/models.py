@@ -4,15 +4,14 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
-
 class VoltageDomain(str, Enum):
     V5 = "5V"
     V3_3 = "3.3V"
     UNKNOWN = "UNKNOWN"
 
-
 class ConsolidationStatus(str, Enum):
     ELIGIBLE = "eligible"
+    PARTIALLY_CONSOLIDATED = "partially_consolidated"
     EXCLUDED_DEVICE_RULE = "excluded_device_rule"
     EXCLUDED_VOLTAGE_DOMAIN = "excluded_voltage_domain"
     EXCLUDED_TOPOLOGY_ASYNC = "excluded_topology_async"
@@ -20,12 +19,10 @@ class ConsolidationStatus(str, Enum):
     EXCLUDED_USER_OVERRIDE = "excluded_user_override"
     EXCLUDED_PARTIAL_CHIP = "excluded_partial_chip"
 
-
 class MacrocellMode(str, Enum):
     COMBINATIONAL = "combinational"
     REGISTERED = "registered"
     TRISTATE = "tristate"
-
 
 @dataclass
 class PinConnection:
@@ -34,13 +31,15 @@ class PinConnection:
     net_name: Optional[str]
     is_no_connect: bool = False
 
-
 @dataclass
 class ComponentUnit:
     unit_number: int
     pins: dict[str, PinConnection] = field(default_factory=dict)
     is_unused: bool = False
-
+    is_eligible: bool = True
+    exclusion_reason: str = ""
+    status: ConsolidationStatus = ConsolidationStatus.ELIGIBLE
+    status_reason: str = ""
 
 @dataclass
 class PhysicalComponent:
@@ -56,7 +55,6 @@ class PhysicalComponent:
     status: ConsolidationStatus = ConsolidationStatus.ELIGIBLE
     status_reason: str = ""
 
-
 @dataclass
 class Net:
     """Represents a resolved electrical net across all schematic sheets."""
@@ -69,7 +67,6 @@ class Net:
     receivers: list[tuple[str, str]] = field(default_factory=list)
     has_passive_rc: bool = False
     connects_to_external_io: bool = False
-
 
 @dataclass
 class LogicCone:
@@ -85,8 +82,8 @@ class LogicCone:
     preset_net: Optional[str] = None
     oe_net: Optional[str] = None
     source_refs: set[str] = field(default_factory=set)
+    source_units: set[tuple[str, int]] = field(default_factory=set)
     combinational_depth: int = 1
-
 
 @dataclass
 class GalPinAssignment:
@@ -95,7 +92,6 @@ class GalPinAssignment:
     direction: str
     equation: Optional[str] = None
     is_bridge_net: bool = False
-
 
 @dataclass
 class SynthesizedGal:
@@ -110,7 +106,6 @@ class SynthesizedGal:
     global_sp_expr: Optional[str] = None
     pinout: dict[int, GalPinAssignment] = field(default_factory=dict)
     absorbed_cones: list[LogicCone] = field(default_factory=list)
-
 
 @dataclass
 class ConsolidationPlan:

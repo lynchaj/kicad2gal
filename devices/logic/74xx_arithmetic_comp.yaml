@@ -1,0 +1,71 @@
+devices:
+  - name: "74xx688_COMP8_EQ"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?688$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-20:
+        vcc: 20
+        gnd: 10
+        units:
+          - unit: 1
+            inputs: { G_N: 1, P0: 2, Q0: 3, P1: 4, Q1: 5, P2: 6, Q2: 7, P3: 8, Q3: 9, P4: 11, Q4: 12, P5: 13, Q5: 14, P6: 15, Q6: 16, P7: 17, Q7: 18 }
+            outputs: { EQ_N: 19 }
+            equations:
+              EQ_N: "!(!G_N & !(P0 ^ Q0) & !(P1 ^ Q1) & !(P2 ^ Q2) & !(P3 ^ Q3) & !(P4 ^ Q4) & !(P5 ^ Q5) & !(P6 ^ Q6) & !(P7 ^ Q7))"
+
+  - name: "74xx85_COMP4_MAG"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F)?85|CD4063)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { B3: 1, LT_IN: 2, EQ_IN: 3, GT_IN: 4, A3: 15, B2: 14, A2: 13, A1: 12, B1: 11, A0: 10, B0: 9 }
+            outputs: { GT_OUT: 5, EQ_OUT: 6, LT_OUT: 7 }
+            equations:
+              EQ_OUT: "!(A3 ^ B3) & !(A2 ^ B2) & !(A1 ^ B1) & !(A0 ^ B0) & EQ_IN"
+              GT_OUT: "(A3 & !B3) | (!(A3 ^ B3) & A2 & !B2) | (!(A3 ^ B3) & !(A2 ^ B2) & A1 & !B1) | (!(A3 ^ B3) & !(A2 ^ B2) & !(A1 ^ B1) & A0 & !B0) | (!(A3 ^ B3) & !(A2 ^ B2) & !(A1 ^ B1) & !(A0 ^ B0) & GT_IN)"
+              LT_OUT: "(!A3 & B3) | (!(A3 ^ B3) & !A2 & B2) | (!(A3 ^ B3) & !(A2 ^ B2) & !A1 & B1) | (!(A3 ^ B3) & !(A2 ^ B2) & !(A1 ^ B1) & !A0 & B0) | (!(A3 ^ B3) & !(A2 ^ B2) & !(A1 ^ B1) & !(A0 ^ B0) & LT_IN)"
+
+  - name: "74xx280_PARITY9"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?280$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - unit: 1
+            inputs: { G: 1, H: 2, I: 4, A: 8, B: 9, C: 10, D: 11, E: 12, F: 13 }
+            outputs: { EVEN: 5, ODD: 6 }
+            equations:
+              ODD:  "A ^ B ^ C ^ D ^ E ^ F ^ G ^ H ^ I"
+              EVEN: "!(A ^ B ^ C ^ D ^ E ^ F ^ G ^ H ^ I)"
+
+  - name: "74xx148_PRIORITY_ENC8"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F)?148|CD4532)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { I4_N: 1, I5_N: 2, I6_N: 3, I7_N: 4, EI_N: 5, I0_N: 10, I1_N: 11, I2_N: 12, I3_N: 13 }
+            outputs: { A2_N: 6, A1_N: 7, A0_N: 9, GS_N: 14, EO_N: 15 }
+            equations:
+              A2_N: "!(!EI_N & (!I7_N | !I6_N | !I5_N | !I4_N))"
+              A1_N: "!(!EI_N & (!I7_N | !I6_N | (I5_N & I4_N & (!I3_N | !I2_N))))"
+              A0_N: "!(!EI_N & (!I7_N | (I6_N & !I5_N) | (I6_N & I4_N & !I3_N) | (I6_N & I4_N & I2_N & !I1_N)))"
+              EO_N: "!(!EI_N & I7_N & I6_N & I5_N & I4_N & I3_N & I2_N & I1_N & I0_N)"
+              GS_N: "!(!EI_N & (!I7_N | !I6_N | !I5_N | !I4_N | !I3_N | !I2_N | !I1_N | !I0_N))"

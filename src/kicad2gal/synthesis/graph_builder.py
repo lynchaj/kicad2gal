@@ -31,7 +31,7 @@ def build_logic_cones(
     nets: dict[str, Net],
     matched_specs: dict[str, LogicDeviceSpec],
 ) -> list[LogicCone]:
-    """Synthesizes minimized LogicCones from all eligible schematic components."""
+    """Synthesizes minimized LogicCones from eligible IC units."""
     net_drivers: dict[str, UnitDriver] = {}
     sequential_cones: list[LogicCone] = []
 
@@ -49,7 +49,7 @@ def build_logic_cones(
         for udef in pkg_def.get("units", []):
             unum = int(udef.get("unit", 1))
             cunit = comp.units.get(unum)
-            if not cunit or cunit.is_unused:
+            if not cunit or cunit.is_unused or not cunit.is_eligible:
                 continue
 
             if spec.category == "sequential_dff":
@@ -122,6 +122,10 @@ def _expand_net_ast(
     if diode_ast is not None:
         return diode_ast
 
+    bjt_ast = _try_expand_bjt_inverter(net_name, net_drivers, components, nets, visited, used_refs)
+    if bjt_ast is not None:
+        return bjt_ast
+
     if net_name not in net_drivers:
         return var(net_name), 0
 
@@ -150,6 +154,66 @@ def _expand_net_ast(
         max_child_depth = max(max_child_depth, child_depth)
 
     return parse_equation_rhs(rhs, pin_ast_map), max_child_depth + 1
+
+def _try_expand_bjt_inverter(
+    net_name: str,
+    net_drivers: dict[str, UnitDriver],
+    components: dict[str, PhysicalComponent],
+    nets: dict[str, Net],
+    visited: set[str],
+    used_refs: set[str],
+) -> tuple[BoolNode, int] | None:
+    """Folds single-transistor NPN inverters when collector is strictly point-to-point 5V."""
+    net = nets.get(net_name)
+    if not net or net.connects_to_external_io or len(net.drivers) > 1:
+        return None
+
+    attached_refs = {r for r, _ in net.drivers + net.receivers}
+    npn_comps: list[PhysicalComponent] = []
+    has_5v_pullup = False
+
+    for ref in attached_refs:
+        comp = components.get(ref)
+        if not comp:
+            continue
+        if "TRANSISTOR_BJT" in comp.lib_id.upper() or comp.value.upper() in ("2N3904", "2N2222", "BC547"):
+            u1 = comp.units.get(1)
+            # Pin 3 = Collector, Pin 1 = Emitter (must be GND)
+            if u1 and "3" in u1.pins and u1.pins["3"].net_name == net_name:
+                em_net = u1.pins["1"].net_name if "1" in u1.pins else ""
+                if em_net and em_net.split(":")[-1].upper() in ("GND", "VSS"):
+                    npn_comps.append(comp)
+        elif comp.lib_id.endswith(":R"):
+            u1 = comp.units.get(1)
+            if u1:
+                other_nets = {p.net_name for p in u1.pins.values() if p.net_name != net_name}
+                if any(n and n.split(":")[-1].upper() in ("+5V", "VCC", "VDD") for n in other_nets):
+                    has_5v_pullup = True
+
+    if len(npn_comps) != 1 or not has_5v_pullup:
+        return None
+
+    q_comp = npn_comps[0]
+    base_net = q_comp.units[1].pins["2"].net_name if "2" in q_comp.units[1].pins else None
+    if not base_net or base_net not in nets:
+        return None
+
+    # Trace through series base resistor if present
+    input_net = base_net
+    base_attached = {r for r, _ in nets[base_net].drivers + nets[base_net].receivers}
+    for bref in base_attached:
+        bcomp = components.get(bref)
+        if bcomp and bcomp.lib_id.endswith(":R") and 1 in bcomp.units:
+            others = [p.net_name for p in bcomp.units[1].pins.values() if p.net_name and p.net_name != base_net]
+            if len(others) == 1:
+                input_net = others[0]
+                break
+
+    used_refs.add(q_comp.ref)
+    child_ast, depth = _expand_net_ast(
+        input_net, net_drivers, components, nets, visited | {net_name}, used_refs
+    )
+    return BoolNode("NOT", args=(child_ast,)), depth + 1
 
 def _try_expand_diode_or(
     net_name: str,
@@ -224,14 +288,18 @@ def _find_boundary_outputs(
         if net_name in seq_clocks or (not net.receivers and not net_name.startswith("Net-(")):
             boundaries.add(net_name)
             continue
-        for rx_ref, _ in net.receivers:
+        for rx_ref, rx_pin in net.receivers:
             rx_comp = components.get(rx_ref)
-            if not rx_comp:
-                continue
-            # Diode anodes inside a diode-OR network are internal, not external outputs
-            if rx_comp.lib_id.startswith("Diode:"):
+            if not rx_comp or rx_comp.lib_id.startswith("Diode:"):
                 continue
             if rx_comp.status != ConsolidationStatus.ELIGIBLE:
+                boundaries.add(net_name)
+                break
+            # Check if receiving unit on a partially-eligible IC is retained physically
+            rx_unit_eligible = any(
+                u.is_eligible for u in rx_comp.units.values() if rx_pin in u.pins
+            )
+            if not rx_unit_eligible:
                 boundaries.add(net_name)
                 break
     return boundaries

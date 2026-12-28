@@ -61,6 +61,86 @@ devices:
           - { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = A & B" }
           - { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = A & B" }
 
+  - name: "74xx10_NAND3"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?10|CD4023)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 13 },  outputs: { Y: 12 }, equation: "Y = !(A & B & C)" }
+          - { unit: 2, inputs: { A: 3, B: 4, C: 5 },   outputs: { Y: 6 },  equation: "Y = !(A & B & C)" }
+          - { unit: 3, inputs: { A: 9, B: 10, C: 11 }, outputs: { Y: 8 },  equation: "Y = !(A & B & C)" }
+
+  - name: "74xx11_AND3"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?11|CD4073)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 13 },  outputs: { Y: 12 }, equation: "Y = A & B & C" }
+          - { unit: 2, inputs: { A: 3, B: 4, C: 5 },   outputs: { Y: 6 },  equation: "Y = A & B & C" }
+          - { unit: 3, inputs: { A: 9, B: 10, C: 11 }, outputs: { Y: 8 },  equation: "Y = A & B & C" }
+
+  - name: "74xx27_NOR3"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?27|CD4025)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 13 },  outputs: { Y: 12 }, equation: "Y = !(A | B | C)" }
+          - { unit: 2, inputs: { A: 3, B: 4, C: 5 },   outputs: { Y: 6 },  equation: "Y = !(A | B | C)" }
+          - { unit: 3, inputs: { A: 9, B: 10, C: 11 }, outputs: { Y: 8 },  equation: "Y = !(A | B | C)" }
+
+  - name: "74xx20_NAND4"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?20|CD4012)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 4, D: 5 },    outputs: { Y: 6 }, equation: "Y = !(A & B & C & D)" }
+          - { unit: 2, inputs: { A: 9, B: 10, C: 12, D: 13 }, outputs: { Y: 8 }, equation: "Y = !(A & B & C & D)" }
+
+  - name: "74xx21_AND4"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?21|CD4082)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 4, D: 5 },    outputs: { Y: 6 }, equation: "Y = A & B & C & D" }
+          - { unit: 2, inputs: { A: 9, B: 10, C: 12, D: 13 }, outputs: { Y: 8 }, equation: "Y = A & B & C & D" }
+
+  - name: "74xx30_NAND8"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?30|CD4068)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 11, H: 12 }, outputs: { Y: 8 }, equation: "Y = !(A & B & C & D & E & F & G & H)" }
+
   - name: "74xx32_OR2"
     part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?32|CD4071)$"
     category: combinational
@@ -90,3 +170,44 @@ devices:
           - { unit: 2, inputs: { A: 4, B: 5 },   outputs: { Y: 6 },  equation: "Y = A ^ B" }
           - { unit: 3, inputs: { A: 9, B: 10 },  outputs: { Y: 8 },  equation: "Y = A ^ B" }
           - { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = A ^ B" }
+
+  - name: "74xx266_XNOR2"
+    part_pattern: "^(74(HC|HCT)?266|CD4077)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2 },   outputs: { Y: 3 },  equation: "Y = !(A ^ B)" }
+          - { unit: 2, inputs: { A: 5, B: 6 },   outputs: { Y: 4 },  equation: "Y = !(A ^ B)" }
+          - { unit: 3, inputs: { A: 8, B: 9 },   outputs: { Y: 10 }, equation: "Y = !(A ^ B)" }
+          - { unit: 4, inputs: { A: 12, B: 13 }, outputs: { Y: 11 }, equation: "Y = !(A ^ B)" }
+
+  - name: "74xx4075_OR3"
+    part_pattern: "^(74(HC|HCT)?4075|CD4075)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 1, B: 2, C: 8 },   outputs: { Y: 9 },  equation: "Y = A | B | C" }
+          - { unit: 2, inputs: { A: 3, B: 4, C: 5 },   outputs: { Y: 6 },  equation: "Y = A | B | C" }
+          - { unit: 3, inputs: { A: 11, B: 12, C: 13 }, outputs: { Y: 10 }, equation: "Y = A | B | C" }
+
+  - name: "74xx4078_NOR8"
+    part_pattern: "^(74(HC|HCT)?4078|CD4078)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-14:
+        vcc: 14
+        gnd: 7
+        units:
+          - { unit: 1, inputs: { A: 2, B: 3, C: 4, D: 5, E: 9, F: 10, G: 11, H: 12 }, outputs: { Y: 13 }, equation: "Y = !(A | B | C | D | E | F | G | H)" }

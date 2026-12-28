@@ -1,0 +1,149 @@
+devices:
+  - name: "74xx138_DEC3TO8"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?138$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { A: 1, B: 2, C: 3, G2A_N: 4, G2B_N: 5, G1: 6 }
+            outputs: { Y0_N: 15, Y1_N: 14, Y2_N: 13, Y3_N: 12, Y4_N: 11, Y5_N: 10, Y6_N: 9, Y7_N: 7 }
+            equations:
+              Y0_N: "!(G1 & !G2A_N & !G2B_N & !C & !B & !A)"
+              Y1_N: "!(G1 & !G2A_N & !G2B_N & !C & !B &  A)"
+              Y2_N: "!(G1 & !G2A_N & !G2B_N & !C &  B & !A)"
+              Y3_N: "!(G1 & !G2A_N & !G2B_N & !C &  B &  A)"
+              Y4_N: "!(G1 & !G2A_N & !G2B_N &  C & !B & !A)"
+              Y5_N: "!(G1 & !G2A_N & !G2B_N &  C & !B &  A)"
+              Y6_N: "!(G1 & !G2A_N & !G2B_N &  C &  B & !A)"
+              Y7_N: "!(G1 & !G2A_N & !G2B_N &  C &  B &  A)"
+
+  - name: "74xx139_DUAL_DEC2TO4"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?139|CD4556)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { G_N: 1, A: 2, B: 3 }
+            outputs: { Y0_N: 4, Y1_N: 5, Y2_N: 6, Y3_N: 7 }
+            equations:
+              Y0_N: "!(!G_N & !B & !A)"
+              Y1_N: "!(!G_N & !B &  A)"
+              Y2_N: "!(!G_N &  B & !A)"
+              Y3_N: "!(!G_N &  B &  A)"
+          - unit: 2
+            inputs: { G_N: 15, A: 14, B: 13 }
+            outputs: { Y0_N: 12, Y1_N: 11, Y2_N: 10, Y3_N: 9 }
+            equations:
+              Y0_N: "!(!G_N & !B & !A)"
+              Y1_N: "!(!G_N & !B &  A)"
+              Y2_N: "!(!G_N &  B & !A)"
+              Y3_N: "!(!G_N &  B &  A)"
+
+  - name: "74xx154_DEC4TO16"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F)?154|CD4515)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-24:
+        vcc: 24
+        gnd: 12
+        units:
+          - unit: 1
+            inputs: { G1_N: 18, G2_N: 19, A: 23, B: 22, C: 21, D: 20 }
+            outputs: { Y0_N: 1, Y1_N: 2, Y2_N: 3, Y3_N: 4, Y4_N: 5, Y5_N: 6, Y6_N: 7, Y7_N: 8, Y8_N: 9, Y9_N: 10, Y10_N: 11, Y11_N: 13, Y12_N: 14, Y13_N: 15, Y14_N: 16, Y15_N: 17 }
+            equations:
+              Y0_N:  "!(!G1_N & !G2_N & !D & !C & !B & !A)"
+              Y1_N:  "!(!G1_N & !G2_N & !D & !C & !B &  A)"
+              Y2_N:  "!(!G1_N & !G2_N & !D & !C &  B & !A)"
+              Y3_N:  "!(!G1_N & !G2_N & !D & !C &  B &  A)"
+              Y4_N:  "!(!G1_N & !G2_N & !D &  C & !B & !A)"
+              Y5_N:  "!(!G1_N & !G2_N & !D &  C & !B &  A)"
+              Y6_N:  "!(!G1_N & !G2_N & !D &  C &  B & !A)"
+              Y7_N:  "!(!G1_N & !G2_N & !D &  C &  B &  A)"
+              Y8_N:  "!(!G1_N & !G2_N &  D & !C & !B & !A)"
+              Y9_N:  "!(!G1_N & !G2_N &  D & !C & !B &  A)"
+              Y10_N: "!(!G1_N & !G2_N &  D & !C &  B & !A)"
+              Y11_N: "!(!G1_N & !G2_N &  D & !C &  B &  A)"
+              Y12_N: "!(!G1_N & !G2_N &  D &  C & !B & !A)"
+              Y13_N: "!(!G1_N & !G2_N &  D &  C & !B &  A)"
+              Y14_N: "!(!G1_N & !G2_N &  D &  C &  B & !A)"
+              Y15_N: "!(!G1_N & !G2_N &  D &  C &  B &  A)"
+
+  - name: "74xx151_MUX8TO1"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?151|CD4512)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { D0: 4, D1: 3, D2: 2, D3: 1, D4: 15, D5: 14, D6: 13, D7: 12, G_N: 7, A: 11, B: 10, C: 9 }
+            outputs: { Y: 5, W_N: 6 }
+            equations:
+              Y:   "!G_N & ((!C & !B & !A & D0) | (!C & !B & A & D1) | (!C & B & !A & D2) | (!C & B & A & D3) | (C & !B & !A & D4) | (C & !B & A & D5) | (C & B & !A & D6) | (C & B & A & D7))"
+              W_N: "!(!G_N & ((!C & !B & !A & D0) | (!C & !B & A & D1) | (!C & B & !A & D2) | (!C & B & A & D3) | (C & !B & !A & D4) | (C & !B & A & D5) | (C & B & !A & D6) | (C & B & A & D7)))"
+
+  - name: "74xx153_DUAL_MUX4TO1"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?153|CD4539)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - unit: 1
+            inputs: { G_N: 1, B: 2, C3: 3, C2: 4, C1: 5, C0: 6, A: 14 }
+            outputs: { Y: 7 }
+            equations:
+              Y: "!G_N & ((!B & !A & C0) | (!B & A & C1) | (B & !A & C2) | (B & A & C3))"
+          - unit: 2
+            inputs: { G_N: 15, B: 2, C3: 13, C2: 12, C1: 11, C0: 10, A: 14 }
+            outputs: { Y: 9 }
+            equations:
+              Y: "!G_N & ((!B & !A & C0) | (!B & A & C1) | (B & !A & C2) | (B & A & C3))"
+
+  - name: "74xx157_QUAD_MUX2TO1"
+    part_pattern: "^(74(LS|HC|HCT|ALS|F|AC|ACT)?157|CD4019)$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - { unit: 1, inputs: { SEL: 1, G_N: 15, A: 2,  B: 3 },  outputs: { Y: 4 },  equation: "Y = !G_N & ((!SEL & A) | (SEL & B))" }
+          - { unit: 2, inputs: { SEL: 1, G_N: 15, A: 5,  B: 6 },  outputs: { Y: 7 },  equation: "Y = !G_N & ((!SEL & A) | (SEL & B))" }
+          - { unit: 3, inputs: { SEL: 1, G_N: 15, A: 11, B: 10 }, outputs: { Y: 9 },  equation: "Y = !G_N & ((!SEL & A) | (SEL & B))" }
+          - { unit: 4, inputs: { SEL: 1, G_N: 15, A: 14, B: 13 }, outputs: { Y: 12 }, equation: "Y = !G_N & ((!SEL & A) | (SEL & B))" }
+
+  - name: "74xx158_QUAD_MUX2TO1_INV"
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?158$"
+    category: combinational
+    consolidation_policy: always
+    electrical: { output_type: totem_pole }
+    packages:
+      DIP-16:
+        vcc: 16
+        gnd: 8
+        units:
+          - { unit: 1, inputs: { SEL: 1, G_N: 15, A: 2,  B: 3 },  outputs: { Y: 4 },  equation: "Y = !(!G_N & ((!SEL & A) | (SEL & B)))" }
+          - { unit: 2, inputs: { SEL: 1, G_N: 15, A: 5,  B: 6 },  outputs: { Y: 7 },  equation: "Y = !(!G_N & ((!SEL & A) | (SEL & B)))" }
+          - { unit: 3, inputs: { SEL: 1, G_N: 15, A: 11, B: 10 }, outputs: { Y: 9 },  equation: "Y = !(!G_N & ((!SEL & A) | (SEL & B)))" }
+          - { unit: 4, inputs: { SEL: 1, G_N: 15, A: 14, B: 13 }, outputs: { Y: 12 }, equation: "Y = !(!G_N & ((!SEL & A) | (SEL & B)))" }
