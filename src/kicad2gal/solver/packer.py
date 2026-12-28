@@ -53,7 +53,7 @@ class _BinState:
 
     def can_fit(self, cone: LogicCone, cfg: SolverConfig, bin_index: int = 0) -> bool:
         max_olmcs = (8 if self.dev_type == "GAL16V8" else 10) - cfg.reserve_spare_olmcs
-        max_pins = (18 if self.dev_type == "GAL16V8" else 22) - (
+        max_pins = (16 if self.dev_type == "GAL16V8" else 22) - (
             cfg.reserve_spare_inputs + cfg.reserve_spare_olmcs
         )
         max_pt = 8 if self.dev_type == "GAL16V8" else 16
