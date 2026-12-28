@@ -1,0 +1,8 @@
+device: GAL20V8
+package: DIP-24
+vcc_nominal: 5.0
+vcc_pin: 24
+gnd_pin: 12
+tpd_ns: 15
+clock_pin: 1
+oe_pin: 13

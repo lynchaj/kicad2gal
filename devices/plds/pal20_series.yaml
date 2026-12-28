@@ -1,0 +1,34 @@
+devices:
+  - device: PAL20L8
+    package: DIP-24
+    vcc_nominal: 5.0
+    vcc_pin: 24
+    gnd_pin: 12
+    supports_registered: false
+
+  - device: PAL20R4
+    package: DIP-24
+    vcc_nominal: 5.0
+    vcc_pin: 24
+    gnd_pin: 12
+    clock_pin: 1
+    oe_pin: 13
+    supports_registered: true
+
+  - device: PAL20R6
+    package: DIP-24
+    vcc_nominal: 5.0
+    vcc_pin: 24
+    gnd_pin: 12
+    clock_pin: 1
+    oe_pin: 13
+    supports_registered: true
+
+  - device: PAL20R8
+    package: DIP-24
+    vcc_nominal: 5.0
+    vcc_pin: 24
+    gnd_pin: 12
+    clock_pin: 1
+    oe_pin: 13
+    supports_registered: true
