@@ -32,7 +32,7 @@ def build_logic_cones(
     matched_specs: dict[str, LogicDeviceSpec],
 ) -> list[LogicCone]:
     """Synthesizes minimized LogicCones from eligible IC units."""
-    net_drivers: dict[str, UnitDriver] = {}
+    net_drivers: dict[str, list[UnitDriver]] = {}
     sequential_cones: list[LogicCone] = []
 
     for ref, comp in components.items():
@@ -58,8 +58,8 @@ def build_logic_cones(
                 for role, pin_num in (udef.get("outputs") or {}).items():
                     pconn = cunit.pins.get(str(pin_num))
                     if pconn and pconn.net_name and not pconn.is_no_connect:
-                        net_drivers[pconn.net_name] = UnitDriver(
-                            ref=ref, unit_num=unum, spec=spec, unit_def=udef, out_pin_role=role
+                        net_drivers.setdefault(pconn.net_name, []).append(
+                            UnitDriver(ref=ref, unit_num=unum, spec=spec, unit_def=udef, out_pin_role=role)
                         )
 
     boundary_nets = _find_boundary_outputs(net_drivers, components, nets, sequential_cones)
@@ -103,7 +103,7 @@ def build_logic_cones(
 
 def _expand_net_ast(
     net_name: str,
-    net_drivers: dict[str, UnitDriver],
+    net_drivers: dict[str, list[UnitDriver]],
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     visited: set[str],
@@ -130,10 +130,37 @@ def _expand_net_ast(
     if bjt_ast is not None:
         return bjt_ast
 
+    pull_ast = _try_expand_pull_resistor(net_name, components, nets, used_refs)
+    if pull_ast is not None:
+        return pull_ast
+
     if net_name not in net_drivers:
         return var(net_name), 0
 
-    drv = net_drivers[net_name]
+    drvs = net_drivers[net_name]
+    if len(drvs) > 1:
+        sub_nodes: list[BoolNode] = []
+        max_d = 0
+        visited_next = visited | {net_name}
+        for d_item in drvs:
+            n_i, d_i = _eval_single_driver(d_item, net_drivers, components, nets, visited_next, used_refs)
+            sub_nodes.append(n_i)
+            max_d = max(max_d, d_i)
+        combined = sub_nodes[0]
+        for nxt in sub_nodes[1:]:
+            combined = BoolNode("AND", args=(combined, nxt))
+        return combined, max_d
+
+    return _eval_single_driver(drvs[0], net_drivers, components, nets, visited | {net_name}, used_refs)
+
+def _eval_single_driver(
+    drv: UnitDriver,
+    net_drivers: dict[str, list[UnitDriver]],
+    components: dict[str, PhysicalComponent],
+    nets: dict[str, Net],
+    visited_next: set[str],
+    used_refs: set[str],
+) -> tuple[BoolNode, int]:
     comp = components[drv.ref]
     cunit = comp.units[drv.unit_num]
     used_refs.add(drv.ref)
@@ -141,8 +168,6 @@ def _expand_net_ast(
     eq_map = drv.unit_def.get("equations") or {}
     raw_eq = eq_map.get(drv.out_pin_role) or drv.unit_def.get("equation", "")
     rhs = raw_eq.split("=", 1)[1].strip() if "=" in raw_eq else raw_eq
-
-    visited_next = visited | {net_name}
     pin_ast_map: dict[str, BoolNode] = {}
     max_child_depth = 0
 
@@ -161,7 +186,7 @@ def _expand_net_ast(
 
 def _try_expand_bjt_inverter(
     net_name: str,
-    net_drivers: dict[str, UnitDriver],
+    net_drivers: dict[str, list[UnitDriver]],
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     visited: set[str],
@@ -221,7 +246,7 @@ def _try_expand_bjt_inverter(
 
 def _try_expand_diode_or(
     net_name: str,
-    net_drivers: dict[str, UnitDriver],
+    net_drivers: dict[str, list[UnitDriver]],
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     visited: set[str],
@@ -251,6 +276,32 @@ def _try_expand_diode_or(
                 if any(n and n.split(":")[-1].upper() in ("GND", "VSS") for n in other_nets):
                     has_pulldown = True
 
+    anode_diodes = [
+        components[r] for r in attached_refs
+        if r in components and components[r].lib_id.startswith("Diode:")
+        and 1 in components[r].units and "2" in components[r].units[1].pins
+        and components[r].units[1].pins["2"].net_name == net_name
+    ]
+    has_pullup = any(
+        r in components and components[r].lib_id.endswith(":R") and 1 in components[r].units
+        and any(p.net_name and p.net_name.split(":")[-1].upper() in ("+5V", "VCC", "VDD") for p in components[r].units[1].pins.values() if p.net_name != net_name)
+        for r in attached_refs
+    )
+    if anode_diodes and has_pullup:
+        cath_nodes: list[BoolNode] = []
+        max_d = 0
+        for d in anode_diodes:
+            c_net = d.units[1].pins["1"].net_name if "1" in d.units[1].pins else None
+            if c_net:
+                nd, dp = _expand_net_ast(c_net, net_drivers, components, nets, visited | {net_name}, used_refs)
+                cath_nodes.append(nd)
+                max_d = max(max_d, dp)
+        if cath_nodes:
+            comb = cath_nodes[0]
+            for nxt in cath_nodes[1:]:
+                comb = BoolNode("AND", args=(comb, nxt))
+            return comb, max_d
+
     if not cathode_diodes or not has_pulldown:
         return None
 
@@ -277,7 +328,7 @@ def _try_expand_diode_or(
     return combined, max_depth
 
 def _find_boundary_outputs(
-    net_drivers: dict[str, UnitDriver],
+    net_drivers: dict[str, list[UnitDriver]],
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     sequential_cones: list[LogicCone],
@@ -295,6 +346,8 @@ def _find_boundary_outputs(
         for rx_ref, rx_pin in net.receivers:
             rx_comp = components.get(rx_ref)
             if not rx_comp or rx_comp.lib_id.startswith("Diode:"):
+                continue
+            if (rx_comp.lib_id.endswith(":R") or "-R-" in rx_comp.lib_id) and _is_series_pass_resistor(rx_comp.value):
                 continue
             if rx_comp.status != ConsolidationStatus.ELIGIBLE:
                 boundaries.add(net_name)
@@ -365,7 +418,7 @@ def _select_package(spec: LogicDeviceSpec, comp: PhysicalComponent) -> dict | No
 
 def _try_expand_zero_ohm_jumper(
     net_name: str,
-    net_drivers: dict[str, UnitDriver],
+    net_drivers: dict[str, list[UnitDriver]],
     components: dict[str, PhysicalComponent],
     nets: dict[str, Net],
     visited: set[str],
@@ -380,12 +433,68 @@ def _try_expand_zero_ohm_jumper(
         if not comp:
             continue
         is_resistor = comp.lib_id.endswith(":R") or "-R-" in comp.lib_id or comp.lib_id.endswith(":R-HC3-rescue")
-        if is_resistor and comp.value.strip().upper() in ("0", "0R", "0OHM", "0.0"):
+        if is_resistor and _is_series_pass_resistor(comp.value):
             u1 = comp.units.get(1)
             if not u1:
                 continue
             others = [p.net_name for p in u1.pins.values() if p.net_name and p.net_name != net_name]
             if len(others) == 1:
-                used_refs.add(ref)
-                return _expand_net_ast(others[0], net_drivers, components, nets, visited | {net_name}, used_refs)
+                target_n = others[0]
+                is_pwr = target_n.split(":")[-1].upper() in ("+5V", "VCC", "VDD", "VDD_5V", "GND", "VSS")
+                if target_n in net_drivers or is_pwr:
+                    used_refs.add(ref)
+                    return _expand_net_ast(target_n, net_drivers, components, nets, visited | {net_name}, used_refs)
     return None
+
+def _try_expand_pull_resistor(
+    net_name: str,
+    components: dict[str, PhysicalComponent],
+    nets: dict[str, Net],
+    used_refs: set[str],
+) -> tuple[BoolNode, int] | None:
+    """Folds undriven internal nets tied exclusively via pull-up (1) or pull-down (0) resistors."""
+    net = nets.get(net_name)
+    if not net or net.drivers or net.connects_to_external_io:
+        return None
+
+    pull_high_refs: list[str] = []
+    pull_low_refs: list[str] = []
+
+    for ref, _ in net.receivers:
+        comp = components.get(ref)
+        if not comp:
+            continue
+        lib_up = comp.lib_id.upper()
+        if any(tag in lib_up for tag in ("CONN", "JUMPER", "SW_", "SWITCH", "TRANSISTOR", "DIODE", "FET")):
+            return None
+        is_resistor = comp.lib_id.endswith(":R") or "-R-" in comp.lib_id or "R_NETWORK" in lib_up
+        if not is_resistor:
+            continue
+        for unit in comp.units.values():
+            other_nets = [p.net_name for p in unit.pins.values() if p.net_name and p.net_name != net_name]
+            for onet in other_nets:
+                clean_o = onet.split(":")[-1].upper()
+                if clean_o in ("+5V", "VCC", "VDD", "VDD_5V"):
+                    pull_high_refs.append(ref)
+                elif clean_o in ("GND", "VSS"):
+                    pull_low_refs.append(ref)
+
+    if pull_high_refs and not pull_low_refs:
+        used_refs.update(pull_high_refs)
+        return const(True), 0
+    if pull_low_refs and not pull_high_refs:
+        used_refs.update(pull_low_refs)
+        return const(False), 0
+    return None
+
+def _is_series_pass_resistor(val: str) -> bool:
+    s = val.strip().upper().replace("OHM", "").replace("Ω", "")
+    if s in ("0", "0R", "0.0"):
+        return True
+    if s.endswith("R"):
+        s = s[:-1]
+    try:
+        ohms = float(s)
+        return 0.0 <= ohms <= 330.0
+    except ValueError:
+        return False

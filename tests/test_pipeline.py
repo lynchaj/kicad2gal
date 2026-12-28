@@ -196,3 +196,174 @@ def test_eprom_lut_and_verilog_handoff(tmp_path: Path) -> None:
     v_path = export_portable_verilog(gal, "demo_sbc", tmp_path)
     v_text = v_path.read_text(encoding="utf-8")
     assert "assign nCS_ROM = A15 | nMREQ;" in v_text
+
+def test_pullup_and_pulldown_only_folding() -> None:
+    # 74LS08 AND2 with pin 1 = SIG_A and pin 2 = pulled-up only net -> simplifies to SIG_A
+    u_and = PhysicalComponent(
+        ref="U1",
+        value="74LS08",
+        lib_id="74xx:74LS08",
+        voltage_domain=VoltageDomain.V5,
+        status=ConsolidationStatus.ELIGIBLE,
+        units={
+            1: ComponentUnit(
+                unit_number=1,
+                pins={
+                    "1": PinConnection("1", "A", "SIG_A"),
+                    "2": PinConnection("2", "B", "PU_ONLY"),
+                    "3": PinConnection("3", "Y", "OUT_Y"),
+                },
+            )
+        },
+    )
+    r_pu = PhysicalComponent(
+        ref="R10",
+        value="4.7k",
+        lib_id="Device:R",
+        units={
+            1: ComponentUnit(
+                unit_number=1,
+                pins={
+                    "1": PinConnection("1", "", "+5V"),
+                    "2": PinConnection("2", "", "PU_ONLY"),
+                },
+            )
+        },
+    )
+    u_rom = PhysicalComponent(ref="U2", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_and, "R10": r_pu, "U2": u_rom}
+    nets = {
+        "SIG_A": Net(name="SIG_A", receivers=[("U1", "1")]),
+        "PU_ONLY": Net(name="PU_ONLY", receivers=[("U1", "2"), ("R10", "2")]),
+        "+5V": Net(name="+5V", is_power=True, receivers=[("R10", "1")]),
+        "OUT_Y": Net(name="OUT_Y", drivers=[("U1", "3")], receivers=[("U2", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].sop_terms == ["SIG_A"]
+    assert cones[0].input_nets == ["SIG_A"]
+
+def test_open_collector_wired_and() -> None:
+    # Two 74LS05 open-collector inverters tied to BUS_OC with a 4.7k pull-up to +5V -> !IN_A & !IN_B
+    u_oc = PhysicalComponent(
+        ref="U1",
+        value="74LS05",
+        lib_id="74xx:74LS05",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(1, {"1": PinConnection("1", "A", "IN_A"), "2": PinConnection("2", "Y", "BUS_OC")}),
+            2: ComponentUnit(2, {"3": PinConnection("3", "A", "IN_B"), "4": PinConnection("4", "Y", "BUS_OC")}),
+        },
+    )
+    r_pu = PhysicalComponent(
+        ref="R1",
+        value="4.7k",
+        lib_id="Device:R",
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "", "+5V"), "2": PinConnection("2", "", "BUS_OC")})},
+    )
+    u_rom = PhysicalComponent(ref="U2", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_oc, "R1": r_pu, "U2": u_rom}
+    nets = {
+        "IN_A": Net(name="IN_A", receivers=[("U1", "1")]),
+        "IN_B": Net(name="IN_B", receivers=[("U1", "3")]),
+        "+5V": Net(name="+5V", is_power=True, receivers=[("R1", "1")]),
+        "BUS_OC": Net(name="BUS_OC", drivers=[("U1", "2"), ("U1", "4")], receivers=[("R1", "2"), ("U2", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].output_net == "BUS_OC"
+    assert cones[0].sop_terms == ["!IN_A & !IN_B"]
+
+def test_diode_and_network() -> None:
+    # Two 1N4148 anodes tied to AND_NODE with a 4.7k pull-up to +5V -> SIG_1 & SIG_2
+    d1 = PhysicalComponent(
+        ref="D1",
+        value="1N4148",
+        lib_id="Diode:1N4148",
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "K", "SIG_1"), "2": PinConnection("2", "A", "AND_NODE")})},
+    )
+    d2 = PhysicalComponent(
+        ref="D2",
+        value="1N4148",
+        lib_id="Diode:1N4148",
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "K", "SIG_2"), "2": PinConnection("2", "A", "AND_NODE")})},
+    )
+    r_pu = PhysicalComponent(
+        ref="R2",
+        value="4.7k",
+        lib_id="Device:R",
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "", "+5V"), "2": PinConnection("2", "", "AND_NODE")})},
+    )
+    u_inv = PhysicalComponent(
+        ref="U1",
+        value="74LS04",
+        lib_id="74xx:74LS04",
+        voltage_domain=VoltageDomain.V5,
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "A", "AND_NODE"), "2": PinConnection("2", "Y", "OUT_N")})},
+    )
+    u_rom = PhysicalComponent(ref="U2", value="28C256", lib_id="Memory:28C256")
+    components = {"D1": d1, "D2": d2, "R2": r_pu, "U1": u_inv, "U2": u_rom}
+    nets = {
+        "SIG_1": Net(name="SIG_1", receivers=[("D1", "1")]),
+        "SIG_2": Net(name="SIG_2", receivers=[("D2", "1")]),
+        "+5V": Net(name="+5V", is_power=True, receivers=[("R2", "1")]),
+        "AND_NODE": Net(name="AND_NODE", receivers=[("D1", "2"), ("D2", "2"), ("R2", "2"), ("U1", "1")]),
+        "OUT_N": Net(name="OUT_N", drivers=[("U1", "2")], receivers=[("U2", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].output_net == "OUT_N"
+    assert cones[0].sop_terms == ["!SIG_1", "!SIG_2"]
+
+def test_series_damping_resistor_passthrough() -> None:
+    # 74LS04 -> 33R damping resistor -> 74LS08 AND2 collapses cleanly across the resistor
+    u_inv = PhysicalComponent(
+        ref="U1",
+        value="74LS04",
+        lib_id="74xx:74LS04",
+        voltage_domain=VoltageDomain.V5,
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "A", "RAW_A"), "2": PinConnection("2", "Y", "PRE_R")})},
+    )
+    r_damp = PhysicalComponent(
+        ref="R5",
+        value="33R",
+        lib_id="Device:R",
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "", "PRE_R"), "2": PinConnection("2", "", "POST_R")})},
+    )
+    u_and = PhysicalComponent(
+        ref="U2",
+        value="74LS08",
+        lib_id="74xx:74LS08",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "A", "POST_R"),
+                    "2": PinConnection("2", "B", "EN_B"),
+                    "3": PinConnection("3", "Y", "CS_FINAL"),
+                },
+            )
+        },
+    )
+    u_rom = PhysicalComponent(ref="U3", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_inv, "R5": r_damp, "U2": u_and, "U3": u_rom}
+    nets = {
+        "RAW_A": Net(name="RAW_A", receivers=[("U1", "1")]),
+        "PRE_R": Net(name="PRE_R", drivers=[("U1", "2")], receivers=[("R5", "1")]),
+        "POST_R": Net(name="POST_R", receivers=[("R5", "2"), ("U2", "1")]),
+        "EN_B": Net(name="EN_B", receivers=[("U2", "2")]),
+        "CS_FINAL": Net(name="CS_FINAL", drivers=[("U2", "3")], receivers=[("U3", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].output_net == "CS_FINAL"
+    assert cones[0].sop_terms == ["!RAW_A & EN_B"]

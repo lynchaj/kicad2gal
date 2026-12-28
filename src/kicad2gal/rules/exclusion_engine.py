@@ -199,10 +199,10 @@ def _audit_single_unit(
                 return False, f"Input net '{net.name}' connects to external I/O connector."
 
         if is_driver and (is_open_collector or conds.get("require_point_to_point_output")):
-            if len(net.drivers) > 1:
-                return False, f"Open-collector output '{net.name}' is a shared multi-driver wired bus."
             if net.connects_to_external_io:
                 return False, f"Open-collector output '{net.name}' is exposed on external connector."
+            if len(net.drivers) > 1 and not is_open_collector:
+                return False, f"Output '{net.name}' has multiple non-open-collector drivers."
 
     if conds.get("require_synchronous_clock"):
         for pin in unit.pins.values():
