@@ -167,3 +167,32 @@ def test_zero_ohm_jumper_folding() -> None:
     cones = build_logic_cones(components, nets, matched)
     assert len(cones) == 1
     assert cones[0].sop_terms == ["A2"]
+
+def test_eprom_lut_and_verilog_handoff(tmp_path: Path) -> None:
+    from kicad2gal.exporters.eprom_verilog import export_eprom_lut, export_portable_verilog
+    from kicad2gal.models import LogicCone, MacrocellMode
+    from kicad2gal.solver.packer import _assign_physical_pins
+
+    cone = LogicCone(
+        output_net="~{CS_ROM}",
+        mode=MacrocellMode.COMBINATIONAL,
+        input_nets=["A15", "~{MREQ}"],
+        sop_terms=["A15", "~{MREQ}"],
+        product_term_count=2,
+        source_refs={"U1"},
+    )
+    gal = _assign_physical_pins("GAL1", "GAL16V8", [cone], {})
+    b_path, h_path, summary = export_eprom_lut(gal, tmp_path, eprom_part="82S123")
+    raw = b_path.read_bytes()
+    assert len(raw) == 32
+    # Address 0 (A15=0, ~MREQ=0) -> ~CS_ROM=0; Address 1,2,3 -> ~CS_ROM=1
+    assert raw[0] == 0x00
+    assert raw[1] == 0x01
+    assert raw[2] == 0x01
+    assert raw[3] == 0x01
+    assert h_path.exists()
+    assert "82S123" in summary
+
+    v_path = export_portable_verilog(gal, "demo_sbc", tmp_path)
+    v_text = v_path.read_text(encoding="utf-8")
+    assert "assign nCS_ROM = A15 | nMREQ;" in v_text

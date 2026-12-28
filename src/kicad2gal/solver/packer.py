@@ -13,9 +13,25 @@ from kicad2gal.models import (
     SynthesizedGal,
 )
 
+# Hardware capability table for all Tier-1 GALasm-supported SPLDs:
+# (total_pins, max_olmcs, max_pt, supports_reg, supports_comb, reg_pins, comb_pins, input_pins, device_cost)
+_PLD_CAPABILITIES: dict[str, tuple[int, int, int, bool, bool, list[int], list[int], list[int], int]] = {
+    "GAL16V8":  (20, 8,  8,  True,  True,  list(range(19, 11, -1)), list(range(19, 11, -1)), list(range(2, 10)), 35),
+    "GAL20V8":  (24, 8,  8,  True,  True,  list(range(22, 14, -1)), list(range(22, 14, -1)), list(range(2, 12)) + list((14, 23)), 40),
+    "GAL22V10": (24, 10, 16, True,  True,  list((18, 19, 17, 20, 16, 21, 15, 22, 14, 23)), list((18, 19, 17, 20, 16, 21, 15, 22, 14, 23)), list(range(2, 12)) + list((13,)), 45),
+    "PAL16L8":  (20, 8,  7,  False, True,  list(), list(range(19, 11, -1)), list(range(2, 10)) + list((11,)), 38),
+    "PAL16R4":  (20, 8,  7,  True,  True,  list((17, 16, 15, 14)), list((19, 18, 13, 12)), list(range(2, 10)), 40),
+    "PAL16R6":  (20, 8,  7,  True,  True,  list(range(18, 12, -1)), list((19, 12)), list(range(2, 10)), 40),
+    "PAL16R8":  (20, 8,  8,  True,  False, list(range(19, 11, -1)), list(), list(range(2, 10)), 40),
+    "PAL20L8":  (24, 8,  7,  False, True,  list(), list(range(22, 14, -1)), list(range(2, 12)) + list((13, 14, 23)), 42),
+    "PAL20R4":  (24, 8,  7,  True,  True,  list((20, 19, 18, 17)), list((22, 21, 16, 15)), list(range(2, 12)) + list((14, 23)), 44),
+    "PAL20R6":  (24, 8,  7,  True,  True,  list(range(21, 15, -1)), list((22, 15)), list(range(2, 12)) + list((14, 23)), 44),
+    "PAL20R8":  (24, 8,  8,  True,  False, list(range(22, 14, -1)), list(), list(range(2, 12)) + list((14, 23)), 44),
+}
+
 @dataclass
 class SolverConfig:
-    allowed_devices: list[str] = field(default_factory=lambda: ["GAL16V8", "GAL22V10"])
+    allowed_devices: list[str] = field(default_factory=lambda: ["GAL16V8", "GAL20V8", "GAL22V10"])
     eliminated_ic_reward: int = 100
     gal16v8_cost: int = 35
     gal22v10_cost: int = 45
@@ -35,7 +51,7 @@ class SolverConfig:
             if isinstance(pin_map, dict):
                 parsed_locks[str(gal_name)] = {int(p): str(net) for p, net in pin_map.items()}
         return cls(
-            allowed_devices=list(sol.get("allowed_devices", ["GAL16V8", "GAL22V10"])),
+            allowed_devices=list(sol.get("allowed_devices", ["GAL16V8", "GAL20V8", "GAL22V10"])),
             eliminated_ic_reward=int(wts.get("eliminated_ic_reward", 100)),
             gal16v8_cost=int(wts.get("gal16v8_cost", 35)),
             gal22v10_cost=int(wts.get("gal22v10_cost", 45)),
@@ -52,34 +68,48 @@ class _BinState:
     cones: list[LogicCone] = field(default_factory=list)
 
     def can_fit(self, cone: LogicCone, cfg: SolverConfig, bin_index: int = 0) -> bool:
-        max_olmcs = (8 if self.dev_type == "GAL16V8" else 10) - cfg.reserve_spare_olmcs
-        max_pins = (16 if self.dev_type == "GAL16V8" else 22) - (
-            cfg.reserve_spare_inputs + cfg.reserve_spare_olmcs
-        )
-        max_pt = 8 if self.dev_type == "GAL16V8" else 16
+        cap = _PLD_CAPABILITIES.get(self.dev_type)
+        if not cap:
+            return False
+        total_pkg_pins, raw_olmcs, max_pt, sup_reg, sup_comb, reg_pins, comb_pins, in_pins, _ = cap
 
-        if len(self.cones) + 1 > max_olmcs:
+        is_reg = cone.mode == MacrocellMode.REGISTERED
+        if is_reg and not sup_reg:
+            return False
+        if not is_reg and not sup_comb:
             return False
         if cone.product_term_count > max_pt:
             return False
-        if self.dev_type == "GAL16V8" and (cone.reset_net or cone.preset_net):
+        if self.dev_type != "GAL22V10" and (cone.reset_net or cone.preset_net):
             return False
 
-        # Enforce pin-lock affinity: if cone's output is locked to another GAL, reject here
+        trial = self.cones + [cone]
+        if len(trial) > raw_olmcs - cfg.reserve_spare_olmcs:
+            return False
+
+        # Fixed-architecture PALs (16R4/16R6/20R4/20R6) have separate reg vs comb pin banks
+        if reg_pins != comb_pins:
+            reg_count = sum(1 for c in trial if c.mode == MacrocellMode.REGISTERED)
+            comb_count = len(trial) - reg_count
+            if reg_count > len(reg_pins) or comb_count > len(comb_pins):
+                return False
+
         gal_designator = f"GAL{bin_index + 1}"
         for locked_gal, pin_map in cfg.pin_locking.items():
             if locked_gal != gal_designator and any(_net_matches(cone.output_net, n) for n in pin_map.values()):
                 return False
 
-        trial = self.cones + [cone]
         clocks = {c.clock_net for c in trial if c.clock_net}
         if len(clocks) > 1:
             return False
 
+        # In GAL16V8 complex mode, pins 12 & 19 cannot be inputs (16 usable signal pins total)
+        usable_pins = 16 if self.dev_type == "GAL16V8" else (total_pkg_pins - 2)
+        max_pins = usable_pins - (cfg.reserve_spare_inputs + cfg.reserve_spare_olmcs)
+
         out_nets = {c.output_net for c in trial}
         ext_in = {inp for c in trial for inp in c.input_nets if inp not in out_nets}
-        total_pins = len(ext_in) + len(trial) + len(clocks)
-        return total_pins <= max_pins
+        return (len(ext_in) + len(trial) + len(clocks)) <= max_pins
 
 def _net_matches(actual_net: str, rule_net: str) -> bool:
     return actual_net == rule_net or actual_net.split(":")[-1] == rule_net.split(":")[-1]
@@ -106,7 +136,7 @@ def solve_gal_consolidation(
     pld_specs: dict[str, dict[str, Any]],
     config: SolverConfig | None = None,
 ) -> ConsolidationPlan:
-    """Packs LogicCones into the optimal mix of GAL16V8 and GAL22V10 packages."""
+    """Packs LogicCones into the optimal mix of Tier-1 GAL/PAL packages."""
     cfg = config or SolverConfig()
     eligible_refs = sorted(
         ref for ref, c in components.items() if c.status == ConsolidationStatus.ELIGIBLE
@@ -140,7 +170,9 @@ def solve_gal_consolidation(
             1 for r in target_ics if _is_fully_removable_ic(components[r])
         )
         gal_cost = sum(
-            cfg.gal16v8_cost if b.dev_type == "GAL16V8" else cfg.gal22v10_cost
+            cfg.gal16v8_cost
+            if b.dev_type == "GAL16V8"
+            else (cfg.gal22v10_cost if b.dev_type == "GAL22V10" else _PLD_CAPABILITIES[b.dev_type][8])
             for b in bins
         )
         bridge_penalty = len(_count_bridge_nets(bins)) * cfg.inter_gal_bridge_cost
@@ -202,7 +234,6 @@ def solve_gal_consolidation(
 def _pack_cones_minimal_cost(cones: list[LogicCone], cfg: SolverConfig) -> list[_BinState] | None:
     if not cones:
         return []
-    # Sort locked cones first, then by clock domain & product terms descending
     locked_nets = {n for pmap in cfg.pin_locking.values() for n in pmap.values()}
     ordered = sorted(
         cones,
@@ -212,7 +243,7 @@ def _pack_cones_minimal_cost(cones: list[LogicCone], cfg: SolverConfig) -> list[
             -c.product_term_count,
         ),
     )
-    dev_order = [d for d in ("GAL16V8", "GAL22V10") if d in cfg.allowed_devices]
+    dev_order = [d for d in cfg.allowed_devices if d in _PLD_CAPABILITIES]
     if not dev_order:
         return None
 
@@ -245,6 +276,9 @@ def _assign_physical_pins(
     locks: dict[int, str] | None = None,
 ) -> SynthesizedGal:
     pin_locks = locks or {}
+    cap = _PLD_CAPABILITIES[dev_type]
+    _, _, _, _, _, reg_pins, comb_pins, base_inputs, _ = cap
+
     is_reg = any(c.mode == MacrocellMode.REGISTERED for c in cones)
     clk_net = next((c.clock_net for c in cones if c.clock_net), None)
     ar_net = next((c.reset_net for c in cones if c.reset_net), None)
@@ -259,14 +293,11 @@ def _assign_physical_pins(
         absorbed_cones=cones,
     )
 
-    if dev_type == "GAL22V10":
-        olmc_order = [18, 19, 17, 20, 16, 21, 15, 22, 14, 23]
-        input_pool = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
-    else:
-        olmc_order = [19, 18, 17, 16, 15, 14, 13, 12]
-        input_pool = [2, 3, 4, 5, 6, 7, 8, 9]
-        if not is_reg:
-            input_pool.append(11)
+    input_pool = list(base_inputs)
+    if dev_type in ("GAL16V8", "GAL20V8") and not is_reg:
+        oe_pin = 11 if dev_type == "GAL16V8" else 13
+        if oe_pin not in input_pool:
+            input_pool.append(oe_pin)
 
     if clk_net:
         gal.pinout[1] = GalPinAssignment(pin_number=1, net_name=clk_net, direction="CLOCK")
@@ -276,12 +307,12 @@ def _assign_physical_pins(
     used_olmc_pins: set[int] = set()
     placed_cones: set[int] = set()
 
-    # 1. Place locked output cones onto their requested OLMC pins first
     for pin_num, target_net in sorted(pin_locks.items()):
         for idx, cone in enumerate(cones):
             if idx not in placed_cones and _net_matches(cone.output_net, target_net):
-                if pin_num not in olmc_order:
-                    raise ValueError(f"Pin {pin_num} on {dev_type} is not a valid OLMC output pin for '{cone.output_net}'.")
+                valid_bank = reg_pins if cone.mode == MacrocellMode.REGISTERED else comb_pins
+                if pin_num not in valid_bank:
+                    raise ValueError(f"Pin {pin_num} on {dev_type} does not support {cone.mode.value} output '{cone.output_net}'.")
                 placed_cones.add(idx)
                 used_olmc_pins.add(pin_num)
                 direction = "OUTPUT_REG" if cone.mode == MacrocellMode.REGISTERED else "OUTPUT_COMB"
@@ -293,14 +324,14 @@ def _assign_physical_pins(
                 )
                 break
 
-    # 2. Place remaining unlocked cones onto free OLMC pins (widest PT first)
-    free_olmcs = [p for p in olmc_order if p not in used_olmc_pins]
     remaining = sorted(
         [(idx, c) for idx, c in enumerate(cones) if idx not in placed_cones],
         key=lambda item: item[1].product_term_count,
         reverse=True,
     )
-    for (_, cone), pin_num in zip(remaining, free_olmcs):
+    for (_, cone), _ in zip(remaining, range(len(remaining))):
+        bank = reg_pins if cone.mode == MacrocellMode.REGISTERED else comb_pins
+        pin_num = next(p for p in bank if p not in used_olmc_pins)
         used_olmc_pins.add(pin_num)
         direction = "OUTPUT_REG" if cone.mode == MacrocellMode.REGISTERED else "OUTPUT_COMB"
         gal.pinout[pin_num] = GalPinAssignment(
@@ -310,14 +341,15 @@ def _assign_physical_pins(
             equation=" # ".join(cone.sop_terms),
         )
 
-    extra_inputs = [p for p in sorted(olmc_order) if p not in used_olmc_pins]
+    all_olmc_set = set(reg_pins) | set(comb_pins)
+    # On PAL16R8/20R8, all 8 OLMCs are dedicated registered outputs (cannot be used as inputs)
+    extra_inputs = [] if dev_type in ("PAL16R8", "PAL20R8") else [p for p in sorted(all_olmc_set) if p not in used_olmc_pins]
     all_in_pins = [p for p in (input_pool + extra_inputs) if p not in gal.pinout]
 
     output_nets = {c.output_net for c in cones}
     ext_inputs = sorted({inp for c in cones for inp in c.input_nets if inp not in output_nets})
     placed_inputs: set[str] = set()
 
-    # 3. Place locked inputs first
     for pin_num, target_net in sorted(pin_locks.items()):
         for inp in ext_inputs:
             if inp not in placed_inputs and _net_matches(inp, target_net):
@@ -329,7 +361,6 @@ def _assign_physical_pins(
                     all_in_pins.remove(pin_num)
                 break
 
-    # 4. Place remaining unlocked inputs
     for net_name, pin_num in zip([i for i in ext_inputs if i not in placed_inputs], all_in_pins):
         gal.pinout[pin_num] = GalPinAssignment(pin_number=pin_num, net_name=net_name, direction="INPUT")
 
