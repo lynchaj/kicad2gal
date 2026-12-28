@@ -46,9 +46,11 @@ def load_device_registry(devices_dir: Path) -> DeviceRegistry:
     if plds_dir.exists():
         for yaml_file in sorted(plds_dir.glob("*.yaml")):
             data = yaml.safe_load(yaml_file.read_text(encoding="utf-8")) or {}
-            dev_name = data.get("device")
-            if dev_name:
-                registry.plds[dev_name] = data
+            pld_entries = data.get("devices", [data] if "device" in data else [])
+            for pld_item in pld_entries:
+                dev_name = pld_item.get("device")
+                if dev_name:
+                    registry.plds[dev_name] = pld_item
 
     logic_dir = devices_dir / "logic"
     if logic_dir.exists():
@@ -65,10 +67,23 @@ def load_device_registry(devices_dir: Path) -> DeviceRegistry:
                         part_pattern=re.compile(pattern_str, re.IGNORECASE),
                         category=entry.get("category", "unknown"),
                         consolidation_policy=entry.get("consolidation_policy", "never"),
-                        electrical=entry.get("electrical", {}),
+                        electrical=entry.get("electrical") or ({"output_type": entry["output_type"]} if "output_type" in entry else {}),
                         conditions=entry.get("conditions", {}),
                         exclusion_reason=entry.get("exclusion_reason", ""),
-                        packages=entry.get("packages", {}),
+                        packages=entry.get("packages") or (
+                            {
+                                entry["package"]: {
+                                    "vcc": entry.get("vcc_pin"),
+                                    "gnd": entry.get("gnd_pin"),
+                                    "units": [
+                                        {"unit": int(unum), **udata}
+                                        for unum, udata in (entry.get("units") or {}).items()
+                                    ],
+                                }
+                            }
+                            if "package" in entry and "units" in entry
+                            else {}
+                        ),
                     )
                 )
 
