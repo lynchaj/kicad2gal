@@ -1,6 +1,6 @@
 # kicad2gal — KiCad Glue-Logic to PLD Consolidator
 
-[![CI](https://github.com)](https://github.com)
+[![CI](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml/badge.svg)](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml)
 
 **Status:** Functional Alpha
 
@@ -33,7 +33,7 @@ pip install -e ".[dev]"
 ### 2. Install `galasm` (for `.jed` Fuse-Map Compilation)
 `kicad2gal` calls `galasm` automatically during `build` if it is on your `PATH`:
 ```bash
-git clone https://github.com /tmp/galasm
+git clone https://github.com/daveho/galasm.git /tmp/galasm
 make -C /tmp/galasm/src
 sudo cp /tmp/galasm/src/galasm /usr/local/bin/
 ```
