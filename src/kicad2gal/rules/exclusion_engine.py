@@ -204,6 +204,20 @@ def _audit_single_unit(
             if len(net.drivers) > 1 and not is_open_collector:
                 return False, f"Output '{net.name}' has multiple non-open-collector drivers."
 
+    if conds.get("require_constant_enable"):
+        for role, pnum in (unit_def.get("inputs") or {}).items():
+            if role.startswith("OE"):
+                pconn = unit.pins.get(str(pnum))
+                if not pconn or not pconn.net_name or pconn.is_no_connect:
+                    return False, f"Tri-state enable '{role}' is floating."
+                clean_en = pconn.net_name.split(":")[-1].upper()
+                if clean_en not in ("GND", "VSS", "+5V", "VCC", "VDD", "VDD_5V"):
+                    return False, f"Tri-state enable '{role}' ('{pconn.net_name}') is dynamically driven."
+                if role.endswith("_N") and clean_en not in ("GND", "VSS"):
+                    return False, f"Active-low tri-state enable '{role}' is tied HIGH (permanently disabled)."
+                if not role.endswith("_N") and clean_en not in ("+5V", "VCC", "VDD", "VDD_5V"):
+                    return False, f"Active-high tri-state enable '{role}' is tied LOW (permanently disabled)."
+
     if conds.get("require_synchronous_clock"):
         for pin in unit.pins.values():
             if pin.pin_name.upper() in ("CLK", "CP") and pin.net_name:
