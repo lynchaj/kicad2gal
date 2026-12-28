@@ -28,7 +28,7 @@ def sanitize_cupl_name(net_name: str, max_len: int = 8) -> str:
     return f"{clean[: max_len - 3]}_{digest}"
 
 def _to_galasm_expr(rhs: str) -> str:
-    tokens = re.findall(r"Net-\([^)]+\)|[A-Za-z0-9_~{}:/.-]+|[!&|#()']", rhs)
+    tokens = re.findall(r"Net-\([^)]+\)|[A-Za-z0-9_~{}:/.#-]+|[!&|#()']", rhs)
     out: list[str] = []
     for tok in tokens:
         if tok in ("|", "#"):
