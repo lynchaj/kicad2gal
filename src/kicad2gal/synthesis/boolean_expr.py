@@ -18,7 +18,7 @@ def const(value: bool) -> BoolNode:
 
 def parse_equation_rhs(expr_str: str, pin_map: dict[str, BoolNode]) -> BoolNode:
     """Parses a device YAML equation RHS (e.g. '!(A & B)') into a BoolNode AST."""
-    tokens = re.findall(r"Net-\([^)]+\)|[A-Za-z0-9_~{}:/.-]+|[!&|^()]", expr_str)
+    tokens = re.findall(r"Net-\([^)]+\)|[A-Za-z0-9_~{}:/.#-]+|[!&|^()]", expr_str)
     pos = 0
 
     def parse_or() -> BoolNode:

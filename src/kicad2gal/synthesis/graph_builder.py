@@ -118,6 +118,10 @@ def _expand_net_ast(
     if net_name in visited:
         return var(net_name), 0
 
+    zero_ohm_ast = _try_expand_zero_ohm_jumper(net_name, net_drivers, components, nets, visited, used_refs)
+    if zero_ohm_ast is not None:
+        return zero_ohm_ast
+
     diode_ast = _try_expand_diode_or(net_name, net_drivers, components, nets, visited, used_refs)
     if diode_ast is not None:
         return diode_ast
@@ -358,3 +362,30 @@ def _select_package(spec: LogicDeviceSpec, comp: PhysicalComponent) -> dict | No
         if pkg_name.replace("-", "") in comp.footprint.replace("-", ""):
             return pkg_data
     return next(iter(pkgs.values()))
+
+def _try_expand_zero_ohm_jumper(
+    net_name: str,
+    net_drivers: dict[str, UnitDriver],
+    components: dict[str, PhysicalComponent],
+    nets: dict[str, Net],
+    visited: set[str],
+    used_refs: set[str],
+) -> tuple[BoolNode, int] | None:
+    """Traces through 0-ohm jumper resistors (e.g. ONE->VCC, ZERO->GND)."""
+    net = nets.get(net_name)
+    if not net:
+        return None
+    for ref, _ in net.drivers + net.receivers:
+        comp = components.get(ref)
+        if not comp:
+            continue
+        is_resistor = comp.lib_id.endswith(":R") or "-R-" in comp.lib_id or comp.lib_id.endswith(":R-HC3-rescue")
+        if is_resistor and comp.value.strip().upper() in ("0", "0R", "0OHM", "0.0"):
+            u1 = comp.units.get(1)
+            if not u1:
+                continue
+            others = [p.net_name for p in u1.pins.values() if p.net_name and p.net_name != net_name]
+            if len(others) == 1:
+                used_refs.add(ref)
+                return _expand_net_ast(others[0], net_drivers, components, nets, visited | {net_name}, used_refs)
+    return None

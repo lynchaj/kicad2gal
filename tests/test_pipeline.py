@@ -121,3 +121,49 @@ def test_pin_locking_configuration() -> None:
     )
     assert gal.pinout[15].net_name == "04_Memory:~{CS_ROM}"
     assert gal.pinout[4].net_name == "A15"
+
+def test_zero_ohm_jumper_folding() -> None:
+    u_or = PhysicalComponent(
+        ref="U1",
+        value="74LS32",
+        lib_id="74xx:74LS32",
+        voltage_domain=VoltageDomain.V5,
+        status=ConsolidationStatus.ELIGIBLE,
+        units={
+            1: ComponentUnit(
+                unit_number=1,
+                pins={
+                    "1": PinConnection("1", "A", "A2"),
+                    "2": PinConnection("2", "B", "ZERO"),
+                    "3": PinConnection("3", "Y", "CS_OUT"),
+                },
+            )
+        },
+    )
+    r_zero = PhysicalComponent(
+        ref="R4",
+        value="0",
+        lib_id="Device:R",
+        units={
+            1: ComponentUnit(
+                unit_number=1,
+                pins={
+                    "1": PinConnection("1", "", "GND"),
+                    "2": PinConnection("2", "", "ZERO"),
+                },
+            )
+        },
+    )
+    u_rom = PhysicalComponent(ref="U2", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_or, "R4": r_zero, "U2": u_rom}
+    nets = {
+        "A2": Net(name="A2", receivers=[("U1", "1")]),
+        "ZERO": Net(name="ZERO", receivers=[("U1", "2"), ("R4", "2")]),
+        "GND": Net(name="GND", is_power=True, receivers=[("R4", "1")]),
+        "CS_OUT": Net(name="CS_OUT", drivers=[("U1", "3")], receivers=[("U2", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].sop_terms == ["A2"]

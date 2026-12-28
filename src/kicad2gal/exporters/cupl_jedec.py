@@ -16,6 +16,7 @@ def sanitize_cupl_name(net_name: str, max_len: int = 8) -> str:
         return f"NET_{digest}"
 
     clean = re.sub(r"~\{([^}]+)\}", r"n\1", clean)
+    clean = re.sub(r"^([A-Za-z0-9_]+)#$", r"n\1", clean)
     clean = clean.replace("/", "n").replace("+", "P").replace("-", "_")
     clean = re.sub(r"[^A-Za-z0-9_]", "_", clean)
     if clean and clean[0].isdigit():
