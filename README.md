@@ -1,6 +1,6 @@
 kicad2gal — KiCad 10 Glue-Logic to GAL16V8 / GAL22V10 Consolidator
 
-[![CI](https://github.com)](https://github.com)
+[![CI](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml/badge.svg)](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml)
 Status: Prototyping and Early Implementation Phase (Alpha, pre-release)
 kicad2gal is a command-line EDA tool that parses KiCad 10 schematics (.kicad_sch), identifies discrete 74xx/CD4xxx glue logic, and synthesizes an optimized consolidation plan using GAL16V8 and GAL22V10 Programmable Logic Devices (PLDs).
 Instead of manually translating dozens of gates, decoders, and flip-flops into Boolean equations, kicad2gal analyzes your entire schematic netlist, respects electrical and voltage-domain boundaries, partitions complex logic across one or more GALs, and generates programmer-ready JEDEC files.
