@@ -446,6 +446,7 @@ def test_synchronous_74ls163_state_machine_to_gal22v10(tmp_path: Path) -> None:
     assert pld_path.exists()
 
 def test_negated_xor_and_no_negative_package_reduction() -> None:
+    from kicad2gal.models import LogicCone, MacrocellMode
     from kicad2gal.synthesis.boolean_expr import BoolNode, minimize_to_sop, var
 
     # !(A ^ B) must expand to (!A & !B) | (A & B), never 'b'0
