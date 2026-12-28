@@ -479,3 +479,67 @@ def test_negated_xor_and_no_negative_package_reduction() -> None:
     plan = solve_gal_consolidation("no_gain", {"U8": u_partial}, [cone], {}, SolverConfig())
     assert plan.synthesized_gals == []
     assert plan.eliminated_components == []
+
+def test_batch_a_and_b_new_logic_devices() -> None:
+    # Verify 74LS133 13-input NAND, 74LS367 buffer (with ~OE tied GND), and CD4011 NAND2
+    u_nand13 = PhysicalComponent(
+        ref="U1",
+        value="74LS133",
+        lib_id="74xx:74LS133",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "A", "A15"),
+                    "2": PinConnection("2", "B", "A14"),
+                    "3": PinConnection("3", "C", "+5V"),
+                    "4": PinConnection("4", "D", "+5V"),
+                    "5": PinConnection("5", "E", "+5V"),
+                    "6": PinConnection("6", "F", "+5V"),
+                    "7": PinConnection("7", "G", "+5V"),
+                    "10": PinConnection("10", "H", "+5V"),
+                    "11": PinConnection("11", "I", "+5V"),
+                    "12": PinConnection("12", "J", "+5V"),
+                    "13": PinConnection("13", "K", "+5V"),
+                    "14": PinConnection("14", "L", "+5V"),
+                    "15": PinConnection("15", "M", "+5V"),
+                    "9": PinConnection("9", "Y", "nUPPER_SEL"),
+                },
+            )
+        },
+    )
+    u_buf = PhysicalComponent(
+        ref="U2",
+        value="74LS367",
+        lib_id="74xx:74LS367",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "OE1_N", "GND"),
+                    "2": PinConnection("2", "A", "nUPPER_SEL"),
+                    "3": PinConnection("3", "Y", "nROM_CS"),
+                },
+            )
+        },
+    )
+    u_rom = PhysicalComponent(ref="U3", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_nand13, "U2": u_buf, "U3": u_rom}
+    nets = {
+        "+5V": Net(name="+5V", is_power=True),
+        "GND": Net(name="GND", is_power=True, receivers=[("U2", "1")]),
+        "A15": Net(name="A15", receivers=[("U1", "1")]),
+        "A14": Net(name="A14", receivers=[("U1", "2")]),
+        "nUPPER_SEL": Net(name="nUPPER_SEL", drivers=[("U1", "9")], receivers=[("U2", "2")]),
+        "nROM_CS": Net(name="nROM_CS", drivers=[("U2", "3")], receivers=[("U3", "20")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    assert "CD4011_QUAD_NAND2" in registry.logic
+    assert "74xx377_OCTAL_DFF_EN" in registry.logic
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    assert len(cones) == 1
+    assert cones[0].output_net == "nROM_CS"
+    assert cones[0].sop_terms == ["!A14", "!A15"]

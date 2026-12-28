@@ -1,0 +1,119 @@
+devices:
+  - name: 74xx377_OCTAL_DFF_EN
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?377N?$"
+    package: DIP-20
+    vcc_pin: 20
+    gnd_pin: 10
+    category: sequential_dff
+    consolidation_policy: conditional
+    conditions:
+      require_synchronous_clock: true
+    units:
+      1:
+        inputs: {CE_N: 1, CLK: 11, D0: 3, D1: 4, D2: 7, D3: 8, D4: 13, D5: 14, D6: 17, D7: 18}
+        outputs: {Q0: 2, Q1: 5, Q2: 6, Q3: 9, Q4: 12, Q5: 15, Q6: 16, Q7: 19}
+        equations:
+          Q0: "Q0 = (!CE_N & D0) | (CE_N & Q0)"
+          Q1: "Q1 = (!CE_N & D1) | (CE_N & Q1)"
+          Q2: "Q2 = (!CE_N & D2) | (CE_N & Q2)"
+          Q3: "Q3 = (!CE_N & D3) | (CE_N & Q3)"
+          Q4: "Q4 = (!CE_N & D4) | (CE_N & Q4)"
+          Q5: "Q5 = (!CE_N & D5) | (CE_N & Q5)"
+          Q6: "Q6 = (!CE_N & D6) | (CE_N & Q6)"
+          Q7: "Q7 = (!CE_N & D7) | (CE_N & Q7)"
+
+  - name: CD4001_QUAD_NOR2
+    part_pattern: "^CD4001(B|BE|UB)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 1, B: 2}, outputs: {Y: 3}, equation: "Y = !(A | B)"}
+      2: {inputs: {A: 5, B: 6}, outputs: {Y: 4}, equation: "Y = !(A | B)"}
+      3: {inputs: {A: 8, B: 9}, outputs: {Y: 10}, equation: "Y = !(A | B)"}
+      4: {inputs: {A: 12, B: 13}, outputs: {Y: 11}, equation: "Y = !(A | B)"}
+
+  - name: CD4011_QUAD_NAND2
+    part_pattern: "^CD4011(B|BE|UB)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 1, B: 2}, outputs: {Y: 3}, equation: "Y = !(A & B)"}
+      2: {inputs: {A: 5, B: 6}, outputs: {Y: 4}, equation: "Y = !(A & B)"}
+      3: {inputs: {A: 8, B: 9}, outputs: {Y: 10}, equation: "Y = !(A & B)"}
+      4: {inputs: {A: 12, B: 13}, outputs: {Y: 11}, equation: "Y = !(A & B)"}
+
+  - name: CD4049_HEX_INV
+    part_pattern: "^CD4049(UB|UBE)?$"
+    package: DIP-16
+    vcc_pin: 1
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 3}, outputs: {Y: 2}, equation: "Y = !A"}
+      2: {inputs: {A: 5}, outputs: {Y: 4}, equation: "Y = !A"}
+      3: {inputs: {A: 7}, outputs: {Y: 6}, equation: "Y = !A"}
+      4: {inputs: {A: 9}, outputs: {Y: 10}, equation: "Y = !A"}
+      5: {inputs: {A: 11}, outputs: {Y: 12}, equation: "Y = !A"}
+      6: {inputs: {A: 14}, outputs: {Y: 15}, equation: "Y = !A"}
+
+  - name: CD4069_HEX_INV
+    part_pattern: "^CD4069(UB|UBE)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 1}, outputs: {Y: 2}, equation: "Y = !A"}
+      2: {inputs: {A: 3}, outputs: {Y: 4}, equation: "Y = !A"}
+      3: {inputs: {A: 5}, outputs: {Y: 6}, equation: "Y = !A"}
+      4: {inputs: {A: 9}, outputs: {Y: 8}, equation: "Y = !A"}
+      5: {inputs: {A: 11}, outputs: {Y: 10}, equation: "Y = !A"}
+      6: {inputs: {A: 13}, outputs: {Y: 12}, equation: "Y = !A"}
+
+  - name: CD4071_QUAD_OR2
+    part_pattern: "^CD4071(B|BE)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 1, B: 2}, outputs: {Y: 3}, equation: "Y = A | B"}
+      2: {inputs: {A: 5, B: 6}, outputs: {Y: 4}, equation: "Y = A | B"}
+      3: {inputs: {A: 8, B: 9}, outputs: {Y: 10}, equation: "Y = A | B"}
+      4: {inputs: {A: 12, B: 13}, outputs: {Y: 11}, equation: "Y = A | B"}
+
+  - name: CD4081_QUAD_AND2
+    part_pattern: "^CD4081(B|BE)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: always
+    units:
+      1: {inputs: {A: 1, B: 2}, outputs: {Y: 3}, equation: "Y = A & B"}
+      2: {inputs: {A: 5, B: 6}, outputs: {Y: 4}, equation: "Y = A & B"}
+      3: {inputs: {A: 8, B: 9}, outputs: {Y: 10}, equation: "Y = A & B"}
+      4: {inputs: {A: 12, B: 13}, outputs: {Y: 11}, equation: "Y = A & B"}
+
+  - name: CD4013_DUAL_DFF
+    part_pattern: "^CD4013(B|BE)?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: sequential_dff
+    consolidation_policy: conditional
+    conditions:
+      require_synchronous_clock: true
+      require_unused_set_reset: true
+    units:
+      1: {inputs: {CLK: 3, D: 5, RST: 4, SET: 6}, outputs: {Q: 1, Q_N: 2}, equation: "Q = D"}
+      2: {inputs: {CLK: 11, D: 9, RST: 10, SET: 8}, outputs: {Q: 13, Q_N: 12}, equation: "Q = D"}

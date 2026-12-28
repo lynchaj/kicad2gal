@@ -1,0 +1,191 @@
+devices:
+  - name: 74xx42_DEC4TO10
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?42N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: always
+    units:
+      1:
+        inputs: {A: 15, B: 14, C: 13, D: 12}
+        outputs: {Y0: 1, Y1: 2, Y2: 3, Y3: 4, Y4: 5, Y5: 6, Y6: 7, Y7: 9, Y8: 10, Y9: 11}
+        equations:
+          Y0: "Y0 = !(!D & !C & !B & !A)"
+          Y1: "Y1 = !(!D & !C & !B & A)"
+          Y2: "Y2 = !(!D & !C & B & !A)"
+          Y3: "Y3 = !(!D & !C & B & A)"
+          Y4: "Y4 = !(!D & C & !B & !A)"
+          Y5: "Y5 = !(!D & C & !B & A)"
+          Y6: "Y6 = !(!D & C & B & !A)"
+          Y7: "Y7 = !(!D & C & B & A)"
+          Y8: "Y8 = !(D & !C & !B & !A)"
+          Y9: "Y9 = !(D & !C & !B & A)"
+
+  - name: 74xx155_DUAL_DEC2TO4
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?155N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: always
+    units:
+      1:
+        inputs: {C1: 1, G1_N: 2, B: 3, A: 13}
+        outputs: {Y0: 7, Y1: 6, Y2: 5, Y3: 4}
+        equations:
+          Y0: "Y0 = !(C1 & !G1_N & !B & !A)"
+          Y1: "Y1 = !(C1 & !G1_N & !B & A)"
+          Y2: "Y2 = !(C1 & !G1_N & B & !A)"
+          Y3: "Y3 = !(C1 & !G1_N & B & A)"
+      2:
+        inputs: {C2_N: 15, G2_N: 14, B: 3, A: 13}
+        outputs: {Y0: 9, Y1: 10, Y2: 11, Y3: 12}
+        equations:
+          Y0: "Y0 = !(!C2_N & !G2_N & !B & !A)"
+          Y1: "Y1 = !(!C2_N & !G2_N & !B & A)"
+          Y2: "Y2 = !(!C2_N & !G2_N & B & !A)"
+          Y3: "Y3 = !(!C2_N & !G2_N & B & A)"
+
+  - name: 74xx156_DUAL_OC_DEC2TO4
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?156N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    output_type: open_collector
+    consolidation_policy: conditional
+    conditions:
+      require_point_to_point_output: true
+    units:
+      1:
+        inputs: {C1: 1, G1_N: 2, B: 3, A: 13}
+        outputs: {Y0: 7, Y1: 6, Y2: 5, Y3: 4}
+        equations:
+          Y0: "Y0 = !(C1 & !G1_N & !B & !A)"
+          Y1: "Y1 = !(C1 & !G1_N & !B & A)"
+          Y2: "Y2 = !(C1 & !G1_N & B & !A)"
+          Y3: "Y3 = !(C1 & !G1_N & B & A)"
+      2:
+        inputs: {C2_N: 15, G2_N: 14, B: 3, A: 13}
+        outputs: {Y0: 9, Y1: 10, Y2: 11, Y3: 12}
+        equations:
+          Y0: "Y0 = !(!C2_N & !G2_N & !B & !A)"
+          Y1: "Y1 = !(!C2_N & !G2_N & !B & A)"
+          Y2: "Y2 = !(!C2_N & !G2_N & B & !A)"
+          Y3: "Y3 = !(!C2_N & !G2_N & B & A)"
+
+  - name: 74xx133_NAND13
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?133N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: always
+    units:
+      1:
+        inputs: {A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 10, I: 11, J: 12, K: 13, L: 14, M: 15}
+        outputs: {Y: 9}
+        equation: "Y = !(A & B & C & D & E & F & G & H & I & J & K & L & M)"
+
+  - name: 74xx125_QUAD_BUF_OE_N
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?125N?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1: {inputs: {OE_N: 1, A: 2}, outputs: {Y: 3}, equation: "Y = A"}
+      2: {inputs: {OE_N: 4, A: 5}, outputs: {Y: 6}, equation: "Y = A"}
+      3: {inputs: {OE_N: 10, A: 9}, outputs: {Y: 8}, equation: "Y = A"}
+      4: {inputs: {OE_N: 13, A: 12}, outputs: {Y: 11}, equation: "Y = A"}
+
+  - name: 74xx126_QUAD_BUF_OE
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?126N?$"
+    package: DIP-14
+    vcc_pin: 14
+    gnd_pin: 7
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1: {inputs: {OE: 1, A: 2}, outputs: {Y: 3}, equation: "Y = A"}
+      2: {inputs: {OE: 4, A: 5}, outputs: {Y: 6}, equation: "Y = A"}
+      3: {inputs: {OE: 10, A: 9}, outputs: {Y: 8}, equation: "Y = A"}
+      4: {inputs: {OE: 13, A: 12}, outputs: {Y: 11}, equation: "Y = A"}
+
+  - name: 74xx367_HEX_BUF
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?367N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1: {inputs: {OE1_N: 1, A: 2}, outputs: {Y: 3}, equation: "Y = A"}
+      2: {inputs: {OE1_N: 1, A: 4}, outputs: {Y: 5}, equation: "Y = A"}
+      3: {inputs: {OE1_N: 1, A: 6}, outputs: {Y: 7}, equation: "Y = A"}
+      4: {inputs: {OE1_N: 1, A: 10}, outputs: {Y: 9}, equation: "Y = A"}
+      5: {inputs: {OE2_N: 15, A: 12}, outputs: {Y: 11}, equation: "Y = A"}
+      6: {inputs: {OE2_N: 15, A: 14}, outputs: {Y: 13}, equation: "Y = A"}
+
+  - name: 74xx368_HEX_INV_BUF
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?368N?$"
+    package: DIP-16
+    vcc_pin: 16
+    gnd_pin: 8
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1: {inputs: {OE1_N: 1, A: 2}, outputs: {Y: 3}, equation: "Y = !A"}
+      2: {inputs: {OE1_N: 1, A: 4}, outputs: {Y: 5}, equation: "Y = !A"}
+      3: {inputs: {OE1_N: 1, A: 6}, outputs: {Y: 7}, equation: "Y = !A"}
+      4: {inputs: {OE1_N: 1, A: 10}, outputs: {Y: 9}, equation: "Y = !A"}
+      5: {inputs: {OE2_N: 15, A: 12}, outputs: {Y: 11}, equation: "Y = !A"}
+      6: {inputs: {OE2_N: 15, A: 14}, outputs: {Y: 13}, equation: "Y = !A"}
+
+  - name: 74xx244_OCTAL_BUF
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?244N?$"
+    package: DIP-20
+    vcc_pin: 20
+    gnd_pin: 10
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1:
+        inputs: {OE1_N: 1, A0: 2, A1: 4, A2: 6, A3: 8}
+        outputs: {Y0: 18, Y1: 16, Y2: 14, Y3: 12}
+        equations: {Y0: "Y0 = A0", Y1: "Y1 = A1", Y2: "Y2 = A2", Y3: "Y3 = A3"}
+      2:
+        inputs: {OE2_N: 19, A0: 11, A1: 13, A2: 15, A3: 17}
+        outputs: {Y0: 9, Y1: 7, Y2: 5, Y3: 3}
+        equations: {Y0: "Y0 = A0", Y1: "Y1 = A1", Y2: "Y2 = A2", Y3: "Y3 = A3"}
+
+  - name: 74xx240_OCTAL_INV_BUF
+    part_pattern: "^74(LS|HC|HCT|ALS|F|AC|ACT)?240N?$"
+    package: DIP-20
+    vcc_pin: 20
+    gnd_pin: 10
+    category: combinational
+    consolidation_policy: conditional
+    conditions:
+      require_constant_enable: true
+    units:
+      1:
+        inputs: {OE1_N: 1, A0: 2, A1: 4, A2: 6, A3: 8}
+        outputs: {Y0: 18, Y1: 16, Y2: 14, Y3: 12}
+        equations: {Y0: "Y0 = !A0", Y1: "Y1 = !A1", Y2: "Y2 = !A2", Y3: "Y3 = !A3"}
+      2:
+        inputs: {OE2_N: 19, A0: 11, A1: 13, A2: 15, A3: 17}
+        outputs: {Y0: 9, Y1: 7, Y2: 5, Y3: 3}
+        equations: {Y0: "Y0 = !A0", Y1: "Y1 = !A1", Y2: "Y2 = !A2", Y3: "Y3 = !A3"}
