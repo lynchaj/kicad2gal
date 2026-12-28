@@ -536,8 +536,9 @@ def test_batch_a_and_b_new_logic_devices() -> None:
         "nROM_CS": Net(name="nROM_CS", drivers=[("U2", "3")], receivers=[("U3", "20")]),
     }
     registry = load_device_registry(DEVICES_DIR)
-    assert "CD4011_QUAD_NAND2" in registry.logic
-    assert "74xx377_OCTAL_DFF_EN" in registry.logic
+    names = {d.name for d in registry.logic_devices}
+    assert "CD4011_QUAD_NAND2" in names
+    assert "74xx377_OCTAL_DFF_EN" in names
     matched = evaluate_components(components, nets, registry, RuleAuditConfig())
     cones = build_logic_cones(components, nets, matched)
     assert len(cones) == 1
