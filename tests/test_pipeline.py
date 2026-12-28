@@ -367,3 +367,80 @@ def test_series_damping_resistor_passthrough() -> None:
     assert len(cones) == 1
     assert cones[0].output_net == "CS_FINAL"
     assert cones[0].sop_terms == ["!RAW_A & EN_B"]
+
+def test_synchronous_74ls163_state_machine_to_gal22v10(tmp_path: Path) -> None:
+    from kicad2gal.models import MacrocellMode
+    # 74LS163 wired as a modulo-10 BCD counter / state machine:
+    # U2 (74LS00) detects state 9 (Q3 & Q0) -> ~LOAD = !(Q3 & Q0), with D0..D3 tied to GND (0000)
+    u_cnt = PhysicalComponent(
+        ref="U1",
+        value="74LS163",
+        lib_id="74xx:74LS163",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "CLR_N", "+5V"),
+                    "2": PinConnection("2", "CLK", "SYS_CLK"),
+                    "3": PinConnection("3", "D0", "GND"),
+                    "4": PinConnection("4", "D1", "GND"),
+                    "5": PinConnection("5", "D2", "GND"),
+                    "6": PinConnection("6", "D3", "GND"),
+                    "7": PinConnection("7", "ENP", "CNT_EN"),
+                    "9": PinConnection("9", "LOAD_N", "nLOAD_9"),
+                    "10": PinConnection("10", "ENT", "CNT_EN"),
+                    "11": PinConnection("11", "Q3", "ST_Q3"),
+                    "12": PinConnection("12", "Q2", "ST_Q2"),
+                    "13": PinConnection("13", "Q1", "ST_Q1"),
+                    "14": PinConnection("14", "Q0", "ST_Q0"),
+                    "15": PinConnection("15", "RCO", "TERM_CNT"),
+                },
+            )
+        },
+    )
+    u_nand = PhysicalComponent(
+        ref="U2",
+        value="74LS00",
+        lib_id="74xx:74LS00",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "A", "ST_Q3"),
+                    "2": PinConnection("2", "B", "ST_Q0"),
+                    "3": PinConnection("3", "Y", "nLOAD_9"),
+                },
+            )
+        },
+    )
+    u_ext = PhysicalComponent(ref="U3", value="28C256", lib_id="Memory:28C256")
+    components = {"U1": u_cnt, "U2": u_nand, "U3": u_ext}
+    nets = {
+        "+5V": Net(name="+5V", is_power=True, receivers=[("U1", "1")]),
+        "GND": Net(name="GND", is_power=True, receivers=[("U1", "3"), ("U1", "4"), ("U1", "5"), ("U1", "6")]),
+        "SYS_CLK": Net(name="SYS_CLK", receivers=[("U1", "2")]),
+        "CNT_EN": Net(name="CNT_EN", receivers=[("U1", "7"), ("U1", "10")]),
+        "nLOAD_9": Net(name="nLOAD_9", drivers=[("U2", "3")], receivers=[("U1", "9")]),
+        "ST_Q3": Net(name="ST_Q3", drivers=[("U1", "11")], receivers=[("U2", "1"), ("U3", "1")]),
+        "ST_Q2": Net(name="ST_Q2", drivers=[("U1", "12")], receivers=[("U3", "2")]),
+        "ST_Q1": Net(name="ST_Q1", drivers=[("U1", "13")], receivers=[("U3", "3")]),
+        "ST_Q0": Net(name="ST_Q0", drivers=[("U1", "14")], receivers=[("U2", "2"), ("U3", "4")]),
+        "TERM_CNT": Net(name="TERM_CNT", drivers=[("U1", "15")], receivers=[("U3", "5")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    cones = build_logic_cones(components, nets, matched)
+    by_out = {c.output_net: c for c in cones}
+
+    # Verify RCO equation and registered next-state equations
+    assert by_out["TERM_CNT"].sop_terms == ["CNT_EN & ST_Q0 & ST_Q1 & ST_Q2 & ST_Q3"]
+    assert by_out["ST_Q0"].mode == MacrocellMode.REGISTERED
+    assert by_out["ST_Q0"].sop_terms == ["!CNT_EN & !ST_Q3 & ST_Q0", "!ST_Q0 & CNT_EN"]
+
+    plan = solve_gal_consolidation("bcd_fsm", components, cones, registry.plds, SolverConfig())
+    assert {c.ref for c in plan.eliminated_components} == {"U1", "U2"}
+    assert len(plan.synthesized_gals) == 1
+    pld_path, _ = export_cupl_and_jedec(plan.synthesized_gals[0], "bcd_fsm", tmp_path, compile_jedec=True)
+    assert pld_path.exists()

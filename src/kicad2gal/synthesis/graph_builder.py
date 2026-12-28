@@ -54,6 +54,8 @@ def build_logic_cones(
 
             if spec.category == "sequential_dff":
                 sequential_cones.extend(_extract_dff_cones(comp, cunit, udef))
+            elif spec.category == "sequential_counter":
+                sequential_cones.extend(_extract_counter_cones(comp, cunit, udef, spec.name))
             else:
                 for role, pin_num in (udef.get("outputs") or {}).items():
                     pconn = cunit.pins.get(str(pin_num))
@@ -86,11 +88,13 @@ def build_logic_cones(
 
     for dff in sequential_cones:
         if dff.input_nets:
-            d_net = dff.input_nets[0]
+            raw_expr = " | ".join(f"({t})" for t in dff.sop_terms) if len(dff.sop_terms) > 1 or "&" in dff.sop_terms[0] or "!" in dff.sop_terms[0] else dff.input_nets[0]
             visited_nets = set()
             used_refs = set(dff.source_refs)
             ast, depth = _expand_net_ast(
-                d_net, net_drivers, components, nets, visited_nets, used_refs
+                raw_expr, net_drivers, components, nets, visited_nets, used_refs
+            ) if raw_expr in nets or raw_expr in net_drivers else (
+                _expand_formula_ast(raw_expr, net_drivers, components, nets, visited_nets, used_refs)
             )
             in_vars, sop_terms = minimize_to_sop(ast)
             dff.input_nets = in_vars
@@ -498,3 +502,97 @@ def _is_series_pass_resistor(val: str) -> bool:
         return 0.0 <= ohms <= 330.0
     except ValueError:
         return False
+
+def _expand_formula_ast(
+    formula: str,
+    net_drivers: dict[str, list[UnitDriver]],
+    components: dict[str, PhysicalComponent],
+    nets: dict[str, Net],
+    visited: set[str],
+    used_refs: set[str],
+) -> tuple[BoolNode, int]:
+    import re
+    tokens = re.findall(r"Net-\([^)]+\)|[A-Za-z0-9_~{}:/.#+-]+|[!&|^()]", formula)
+    leaf_map: dict[str, BoolNode] = {}
+    max_d = 0
+    for tok in tokens:
+        if tok in ("!", "&", "|", "^", "(", ")"):
+            continue
+        if tok not in leaf_map:
+            node, d = _expand_net_ast(tok, net_drivers, components, nets, visited, used_refs)
+            leaf_map[tok] = node
+            max_d = max(max_d, d)
+    return parse_equation_rhs(formula, leaf_map), max_d
+
+def _extract_counter_cones(
+    comp: PhysicalComponent,
+    cunit,
+    udef: dict,
+    spec_name: str,
+) -> list[LogicCone]:
+    """Synthesizes next-state registered cones (Q0..Q3) and combinational RCO for 74xx161/163."""
+    inputs = udef.get("inputs") or {}
+    outputs = udef.get("outputs") or {}
+
+    def net_of(role: str, default: str) -> str:
+        pnum = inputs.get(role)
+        pconn = cunit.pins.get(str(pnum)) if pnum is not None else None
+        return pconn.net_name if pconn and pconn.net_name and not pconn.is_no_connect else default
+
+    clk_net = net_of("CLK", "CLK")
+    clr_net = net_of("CLR_N", "+5V")
+    load_net = net_of("LOAD_N", "+5V")
+    enp_net = net_of("ENP", "+5V")
+    ent_net = net_of("ENT", "+5V")
+
+    is_async_clr = "161" in comp.value.upper()
+    sync_clr_prefix = "" if is_async_clr else f"({clr_net}) & "
+    ar_net = None if (is_async_clr and clr_net.split(":")[-1].upper() in ("+5V", "VCC", "VDD")) else (clr_net if is_async_clr else None)
+
+    q_nets = {
+        f"Q{i}": (
+            cunit.pins[str(outputs[f"Q{i}"])].net_name
+            if f"Q{i}" in outputs and str(outputs[f"Q{i}"]) in cunit.pins and cunit.pins[str(outputs[f"Q{i}"])].net_name
+            else f"{comp.ref}_Q{i}"
+        )
+        for i in range(4)
+    }
+    d_nets = {f"D{i}": net_of(f"D{i}", "GND") for i in range(4)}
+
+    en_expr = f"({enp_net}) & ({ent_net})"
+    cones: list[LogicCone] = []
+
+    for i in range(4):
+        qi = q_nets[f"Q{i}"]
+        di = d_nets[f"D{i}"]
+        carry = en_expr if i == 0 else f"({en_expr}) & " + " & ".join(f"({q_nets[f'Q{j}']})" for j in range(i))
+        count_expr = f"(({qi}) ^ ({carry}))"
+        next_expr = f"{sync_clr_prefix}((!({load_net}) & ({di})) | (({load_net}) & {count_expr}))"
+        cones.append(
+            LogicCone(
+                output_net=qi,
+                mode=MacrocellMode.REGISTERED,
+                input_nets=[qi],
+                sop_terms=[next_expr],
+                product_term_count=1,
+                clock_net=clk_net,
+                reset_net=ar_net,
+                source_refs={comp.ref},
+            )
+        )
+
+    if "RCO" in outputs and str(outputs["RCO"]) in cunit.pins:
+        rco_conn = cunit.pins[str(outputs["RCO"])]
+        if rco_conn.net_name and not rco_conn.is_no_connect:
+            rco_expr = f"({ent_net}) & ({q_nets['Q0']}) & ({q_nets['Q1']}) & ({q_nets['Q2']}) & ({q_nets['Q3']})"
+            cones.append(
+                LogicCone(
+                    output_net=rco_conn.net_name,
+                    mode=MacrocellMode.COMBINATIONAL,
+                    input_nets=[ent_net],
+                    sop_terms=[rco_expr],
+                    product_term_count=1,
+                    source_refs={comp.ref},
+                )
+            )
+    return cones
