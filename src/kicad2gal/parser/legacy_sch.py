@@ -113,6 +113,7 @@ def parse_legacy_sch_project(root_sch: Path) -> tuple[str, dict[str, PhysicalCom
             return
         visited_sheets.append(resolved)
         lines = resolved.read_text(encoding="utf-8", errors="replace").splitlines()
+        sheet_local_anchors: dict[str, Point] = {}
         i = 0
         while i < len(lines):
             line = lines[i].strip()
@@ -145,6 +146,8 @@ def parse_legacy_sch_project(root_sch: Path) -> tuple[str, dict[str, PhysicalCom
                     if lbl_text:
                         if parts[1] == "Label":
                             conn.add_local_label(pt, lbl_text)
+                            sheet_local_anchors.setdefault(lbl_text, pt)
+                            conn.union(conn.pt_key(sheet_local_anchors[lbl_text]), conn.pt_key(pt))
                         else:
                             conn.add_global_label(pt, lbl_text)
                 i += 2
@@ -181,11 +184,17 @@ def parse_legacy_sch_project(root_sch: Path) -> tuple[str, dict[str, PhysicalCom
             i += 1
 
     walk_sheet(root_sch, "")
+    for key in list(conn._parent.keys()):
+        parts = key.split(",")
+        if len(parts) == 2:
+            conn._snap_to_wires((float(parts[0]), float(parts[1])))
 
     components: dict[str, PhysicalComponent] = {}
     nets: dict[str, Net] = {}
 
     for pl in placements:
+        if pl.ref.startswith("#PWR") and pl.value:
+            conn.add_global_label(snap_point(pl.x, pl.y, precision=1), pl.value)
         if pl.ref.startswith("#PWR") or pl.ref.startswith("#FLG"):
             continue
         comp = components.setdefault(

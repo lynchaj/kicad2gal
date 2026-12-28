@@ -30,6 +30,8 @@ def transform_pin_to_sheet(
     return snap_point(sym_x + rx, sym_y - ry)
 
 def _point_on_segment(pt: Point, a: Point, b: Point, tol: float = 0.05) -> bool:
+    if max(abs(a[0]), abs(a[1]), abs(b[0]), abs(b[1])) > 500:
+        tol = 2.0
     px, py = pt
     ax, ay = a
     bx, by = b
