@@ -60,9 +60,20 @@ def export_cupl_and_jedec(
     output_dir.mkdir(parents=True, exist_ok=True)
     pld_path = output_dir / f"{gal.designator}.pld"
 
-    total_pins = 24 if gal.device_type == "GAL22V10" else 20
+    total_pins = 24 if gal.device_type in ("GAL22V10", "GAL20V8", "PAL20L8", "PAL20R4", "PAL20R6", "PAL20R8") else 20
     vcc_pin = total_pins
     gnd_pin = total_pins // 2
+
+    if gal.global_ar_expr:
+        raw_ar = gal.global_ar_expr.lstrip("!")
+        ar_short = sanitize_cupl_name(raw_ar)
+        existing_short = {sanitize_cupl_name(a.net_name) for a in gal.pinout.values()}
+        if ar_short not in existing_short:
+            for cand in (23, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2):
+                if cand < total_pins and cand != gnd_pin and cand not in gal.pinout:
+                    from kicad2gal.models import GalPinAssignment
+                    gal.pinout[cand] = GalPinAssignment(pin_number=cand, net_name=raw_ar, direction="INPUT")
+                    break
 
     pin_names: list[str] = []
     pin_notes: list[str] = []
@@ -90,6 +101,9 @@ def export_cupl_and_jedec(
         row2,
         "",
     ]
+
+    if gal.global_ar_expr:
+        lines.append(f"AR = {_to_galasm_expr(gal.global_ar_expr)}")
 
     for p in sorted(gal.pinout.keys()):
         assign = gal.pinout[p]
