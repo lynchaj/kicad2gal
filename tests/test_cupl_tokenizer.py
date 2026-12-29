@@ -56,3 +56,87 @@ def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> 
         assert "*QF5892" in jed_text
         assert "*QV8" in jed_text
         assert "*V0001 000NNNNNNNNNNNNNNHNNNNNN" in jed_text
+
+
+def test_multi_cycle_sequential_vectors_with_async_reset(tmp_path: Path) -> None:
+    gal = SynthesizedGal(
+        designator="GAL1",
+        device_type="GAL22V10",
+        mode="22v10",
+        clock_net="CLK",
+        global_ar_expr="!~{RESET}",
+        pinout={
+            1: GalPinAssignment(pin_number=1, net_name="CLK", direction="CLOCK"),
+            2: GalPinAssignment(pin_number=2, net_name="EN", direction="INPUT"),
+            3: GalPinAssignment(pin_number=3, net_name="~{RESET}", direction="INPUT"),
+            18: GalPinAssignment(
+                pin_number=18,
+                net_name="Q0",
+                direction="OUTPUT_REG",
+                equation="!Q0 & EN # Q0 & !EN",
+            ),
+            19: GalPinAssignment(
+                pin_number=19,
+                net_name="Q1",
+                direction="OUTPUT_REG",
+                equation="!Q1 & Q0 & EN # Q1 & !Q0 # Q1 & !EN",
+            ),
+            20: GalPinAssignment(
+                pin_number=20,
+                net_name="TC",
+                direction="OUTPUT_COMB",
+                equation="Q0 & Q1",
+            ),
+        },
+        absorbed_cones=[
+            LogicCone(
+                output_net="Q0",
+                mode=MacrocellMode.REGISTERED,
+                sop_terms=["!Q0 & EN", "Q0 & !EN"],
+                input_nets=["Q0", "EN"],
+                clock_net="CLK",
+                reset_net="~{RESET}",
+                product_term_count=2,
+                source_refs={"U1"},
+            ),
+            LogicCone(
+                output_net="Q1",
+                mode=MacrocellMode.REGISTERED,
+                sop_terms=["!Q1 & Q0 & EN", "Q1 & !Q0", "Q1 & !EN"],
+                input_nets=["Q1", "Q0", "EN"],
+                clock_net="CLK",
+                reset_net="~{RESET}",
+                product_term_count=3,
+                source_refs={"U1"},
+            ),
+            LogicCone(
+                output_net="TC",
+                mode=MacrocellMode.COMBINATIONAL,
+                sop_terms=["Q0 & Q1"],
+                input_nets=["Q0", "Q1"],
+                product_term_count=1,
+                source_refs={"U2"},
+            ),
+        ],
+    )
+
+    _, jed_path = export_cupl_and_jedec(
+        gal=gal,
+        project_name="seq_cnt",
+        output_dir=tmp_path,
+        compile_jedec=True,
+    )
+    if shutil.which("galasm"):
+        assert jed_path is not None and jed_path.exists()
+        raw = jed_path.read_bytes()
+        stx = raw.index(b"\x02")
+        etx = raw.index(b"\x03")
+        assert f"{sum(raw[stx : etx + 1]) & 0xFFFF:04x}" == raw[etx + 1 : etx + 5].decode("ascii").lower()
+        lines = raw.decode("ascii", errors="replace").splitlines()
+        v_lines = [ln for ln in lines if ln.startswith("*V")]
+        assert v_lines[0] == "*V0001 000NNNNNNNNNNNNNNLLLNNNN"
+        states = [(ln.split()[1][17], ln.split()[1][18], ln.split()[1][19]) for ln in v_lines]
+        assert ("L", "L", "L") in states
+        assert ("H", "L", "L") in states
+        assert ("L", "H", "L") in states
+        assert ("H", "H", "H") in states

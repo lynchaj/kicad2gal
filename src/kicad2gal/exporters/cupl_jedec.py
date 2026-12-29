@@ -52,7 +52,7 @@ def _to_galasm_expr(rhs: str) -> str:
 
 
 def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: int, max_vectors: int = 256) -> None:
-    """Appends JESD3-C *QV / *V test vectors to a compiled JEDEC file and updates the ETX checksum."""
+    """Appends JESD3-C *QV / *V combinational and multi-cycle sequential test vectors to a JEDEC file."""
     from itertools import product
     from kicad2gal.models import MacrocellMode
     from kicad2gal.synthesis.boolean_expr import BoolNode, eval_node, parse_equation_rhs
@@ -73,52 +73,107 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
         for p in sorted(gal.pinout.keys())
         if gal.pinout[p].direction == "INPUT"
     ]
+    reg_nets = [
+        gal.pinout[p].net_name
+        for p in sorted(gal.pinout.keys())
+        if gal.pinout[p].direction == "OUTPUT_REG"
+    ]
     cone_asts = {
         c.output_net: (c.mode, parse_equation_rhs(" | ".join(c.sop_terms), {}))
         for c in gal.absorbed_cones
     }
     ast_vars = {v for _, ast in cone_asts.values() for v in _collect_vars(ast)}
-    has_feedback = any(v not in pin_inputs for v in ast_vars)
-    has_reg = any(m == MacrocellMode.REGISTERED for m, _ in cone_asts.values())
+    has_reg = bool(reg_nets) or any(m == MacrocellMode.REGISTERED for m, _ in cone_asts.values())
+    has_comb_feedback = any(v not in pin_inputs and v not in reg_nets for v in ast_vars)
 
     ar_neg = gal.global_ar_expr.startswith("!") if gal.global_ar_expr else False
     ar_net = gal.global_ar_expr.lstrip("!") if gal.global_ar_expr else None
 
-    eval_inputs = pin_inputs[:8]  # up to 2^8 = 256 vectors per chip
-    vectors: list[str] = []
-
-    for bits in product((False, True), repeat=len(eval_inputs)):
-        if len(vectors) >= max_vectors:
-            break
-        env = dict(zip(eval_inputs, bits))
-        for extra in pin_inputs[8:]:
-            env[extra] = False
-
-        ar_active = ((not env.get(ar_net, False)) if ar_neg else env.get(ar_net, False)) if ar_net else False
+    def _format_vector(
+        env: dict[str, bool],
+        reg_state: dict[str, bool],
+        known_reg: bool,
+        pulse_clk: bool,
+    ) -> str:
+        full_env = {**env, **reg_state}
         chars: list[str] = []
         for p in range(1, total_pins + 1):
             assign = gal.pinout.get(p)
             if assign is None or assign.direction in ("POWER_GND", "POWER_VCC", "SPARE"):
                 chars.append("N")
             elif assign.direction == "CLOCK":
-                chars.append("C" if (has_reg and not ar_active) else "0")
+                chars.append("C" if pulse_clk else "0")
             elif assign.direction == "INPUT":
                 chars.append("1" if env.get(assign.net_name, False) else "0")
-            elif assign.direction.startswith("OUTPUT"):
-                if has_feedback or assign.net_name not in cone_asts:
+            elif assign.direction == "OUTPUT_REG":
+                if not known_reg:
                     chars.append("X")
-                elif assign.direction == "OUTPUT_REG":
-                    if ar_active:
-                        chars.append("L")
-                    else:
-                        val = eval_node(cone_asts[assign.net_name][1], env)
-                        chars.append("H" if val else "L")
                 else:
-                    val = eval_node(cone_asts[assign.net_name][1], env)
+                    chars.append("H" if reg_state.get(assign.net_name, False) else "L")
+            elif assign.direction == "OUTPUT_COMB":
+                if (
+                    has_comb_feedback
+                    or assign.net_name not in cone_asts
+                    or (not known_reg and any(v in reg_nets for v in _collect_vars(cone_asts[assign.net_name][1])))
+                ):
+                    chars.append("X")
+                else:
+                    val = eval_node(cone_asts[assign.net_name][1], full_env)
                     chars.append("H" if val else "L")
             else:
                 chars.append("N")
-        vectors.append("".join(chars))
+        return "".join(chars)
+
+    vectors: list[str] = []
+    if not has_reg:
+        eval_inputs = pin_inputs[:8]
+        for bits in product((False, True), repeat=len(eval_inputs)):
+            if len(vectors) >= max_vectors:
+                break
+            env = dict(zip(eval_inputs, bits))
+            for extra in pin_inputs[8:]:
+                env[extra] = False
+            vectors.append(_format_vector(env, {}, True, False))
+    else:
+        reg_state: dict[str, bool] = {rn: False for rn in reg_nets}
+        known_reg = False
+
+        def _base_env(reset_asserted: bool) -> dict[str, bool]:
+            env = {inp: False for inp in pin_inputs}
+            if ar_net and ar_net in env:
+                env[ar_net] = (not reset_asserted) if ar_neg else reset_asserted
+            return env
+
+        if ar_net and ar_net in pin_inputs:
+            rst_env = _base_env(reset_asserted=True)
+            reg_state = {rn: False for rn in reg_nets}
+            known_reg = True
+            vectors.append(_format_vector(rst_env, reg_state, known_reg, pulse_clk=False))
+
+        non_ar_inputs = [inp for inp in pin_inputs if inp != ar_net]
+        eval_inputs = non_ar_inputs[:6]
+        cycles_per_pattern = 18 if any(v in reg_nets for v in ast_vars) else 2
+
+        for bits in product((False, True), repeat=len(eval_inputs)):
+            if len(vectors) >= max_vectors:
+                break
+            env = _base_env(reset_asserted=False)
+            for k, b in zip(eval_inputs, bits):
+                env[k] = b
+
+            for _ in range(cycles_per_pattern):
+                if len(vectors) >= max_vectors:
+                    break
+                prev_full = {**env, **reg_state}
+                next_reg: dict[str, bool] = {}
+                for rn in reg_nets:
+                    if rn in cone_asts:
+                        next_reg[rn] = bool(eval_node(cone_asts[rn][1], prev_full))
+                    else:
+                        next_reg[rn] = reg_state.get(rn, False)
+                reg_state = next_reg
+                known_reg = True
+                vectors.append(_format_vector(env, reg_state, known_reg, pulse_clk=True))
 
     if not vectors:
         return
@@ -141,6 +196,7 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
     new_stx_to_etx = (body + "\n" + "\n".join(vec_lines) + "\n\x03").encode("ascii")
     csum = sum(new_stx_to_etx) & 0xFFFF
     jed_path.write_bytes(raw[:stx_idx] + new_stx_to_etx + f"{csum:04x}\n".encode("ascii"))
+
 
 
 def export_cupl_and_jedec(
