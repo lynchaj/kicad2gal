@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+import tempfile
 import typer
 import yaml
 
 from kicad2gal.exporters.cupl_jedec import export_cupl_and_jedec
+from kicad2gal.exporters.eprom_verilog import export_eprom_lut, export_portable_verilog
 from kicad2gal.exporters.report import export_markdown_report
 from kicad2gal.exporters.truth_table import export_truth_table_csv
 from kicad2gal.models import ConsolidationStatus
@@ -17,7 +19,7 @@ from kicad2gal.synthesis.graph_builder import build_logic_cones
 
 app = typer.Typer(
     name="kicad2gal",
-    help="Consolidate KiCad (v4-v10) discrete 74xx/CD4xxx glue logic into GAL16V8 and GAL22V10 PLDs.",
+    help="Consolidate KiCad (v4-v10) discrete 74xx/CD4xxx glue logic into GAL/PAL PLDs, PROM/EPROM LUTs, or Verilog.",
     no_args_is_help=True,
 )
 
@@ -26,19 +28,23 @@ DEFAULT_DEVICES_DIR = Path(__file__).resolve().parents[2] / "devices"
 
 @app.command("init")
 def init_config(
-    output: Path = typer.Option(Path("kicad2gal.yaml"), "--output", "-o", help="Config file path"),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Output YAML path (prints to stdout if omitted)"),
     force: bool = typer.Option(False, "--force", "-f", help="Overwrite existing config"),
 ) -> None:
-    """Generates a starter kicad2gal.yaml configuration file in the current directory."""
+    """Outputs a starter kicad2gal.yaml configuration (writes to disk only when -o is given)."""
+    example = DEFAULT_DEVICES_DIR.parent / "kicad2gal.example.yaml"
+    template = (
+        example.read_text(encoding="utf-8")
+        if example.exists()
+        else "project:\n  name: my_project\nsolver:\n  allowed_devices: [\"GAL16V8\", \"GAL20V8\", \"GAL22V10\"]\n"
+    )
+    if output is None:
+        typer.echo(template)
+        return
     if output.exists() and not force:
         typer.secho(f"Error: {output} already exists. Use --force to overwrite.", fg=typer.colors.RED)
         raise typer.Exit(code=1)
-
-    example = DEFAULT_DEVICES_DIR.parent / "kicad2gal.example.yaml"
-    if example.exists():
-        shutil.copyfile(example, output)
-    else:
-        output.write_text("project:\n  name: my_project\n  output_dir: ./gal_consolidation\n", encoding="utf-8")
+    output.write_text(template, encoding="utf-8")
     typer.secho(f"Created configuration file: {output}", fg=typer.colors.GREEN)
 
 
@@ -48,7 +54,7 @@ def list_devices(
 ) -> None:
     """Displays all loaded target PLDs and 74xx/CD4xxx logic definitions."""
     registry = load_device_registry(devices_dir)
-    typer.secho("=== Target PLDs ===", bold=True)
+    typer.secho("=== Target PLDs (Tier 1) ===", bold=True)
     for name, data in registry.plds.items():
         typer.echo(f"  - {name} ({data.get('package', 'DIP')}, {data.get('vcc_nominal', 5.0)}V)")
 
@@ -64,7 +70,7 @@ def analyze_schematic(
     devices_dir: Path = typer.Option(DEFAULT_DEVICES_DIR, "--devices-dir", help="Path to devices/"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show non-logic components too"),
 ) -> None:
-    """Parses a KiCad 10 schematic, audits logic ICs, and prints synthesized Boolean cones."""
+    """Read-only schematic audit: evaluates logic ICs and prints synthesized Boolean cones to stdout."""
     registry = load_device_registry(devices_dir)
     raw_cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
     rule_cfg = RuleAuditConfig.from_dict(raw_cfg or {})
@@ -93,21 +99,51 @@ def analyze_schematic(
 def build_consolidation(
     schematic: Path = typer.Argument(..., exists=True, help="Root KiCad schematic (.kicad_sch for v6-v10, or .sch for v4-v5)"),
     config_path: Path = typer.Option(Path("kicad2gal.yaml"), "--config", "-c", help="Project YAML config"),
-    output_dir: Path = typer.Option(Path("./gal_consolidation"), "--output-dir", "-o", help="Output folder"),
+    output_dir: Path | None = typer.Option(None, "--output-dir", "-o", help="Write files to this folder (prints to stdout if omitted)"),
+    device: list[str] | None = typer.Option(None, "--device", "-d", help="Tier-1 target PLD(s), e.g. GAL16V8, GAL20V8, GAL22V10, PAL16L8, or 'all'"),
+    eprom: str | None = typer.Option(None, "--eprom", help="Tier-2 PROM/EPROM LUT target (e.g. 74S288, 82S129, 27C64, 28C256)"),
+    emit_verilog: bool = typer.Option(False, "--emit-verilog", help="Tier-3 portable Verilog (.v) hand-off for CPLDs"),
     devices_dir: Path = typer.Option(DEFAULT_DEVICES_DIR, "--devices-dir", help="Path to devices/"),
     no_jedec: bool = typer.Option(False, "--no-jedec", help="Skip invoking galasm for .jed compilation"),
 ) -> None:
-    """Runs full synthesis, multi-GAL partitioning, and file generation."""
+    """Synthesizes consolidation plan; writes files ONLY when -o/--output-dir is specified."""
     registry = load_device_registry(devices_dir)
     raw_cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
     rule_cfg = RuleAuditConfig.from_dict(raw_cfg or {})
     solver_cfg = SolverConfig.from_dict(raw_cfg or {})
     out_cfg = (raw_cfg or {}).get("output", {}) or {}
 
+    if device:
+        expanded: list[str] = []
+        for item in device:
+            for tok in item.split(","):
+                t = tok.strip().upper()
+                if t == "ALL":
+                    expanded.extend(registry.plds.keys())
+                elif t:
+                    expanded.append(t)
+        solver_cfg.allowed_devices = expanded
+
     parsed = parse_kicad_project(schematic)
     matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
     cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
     plan = solve_gal_consolidation(parsed.project_name, parsed.components, cones, registry.plds, solver_cfg)
+
+    if output_dir is None:
+        # Read-only stdout mode: render everything in a temporary directory and print to stdout
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            rpt = export_markdown_report(plan, tmp_dir)
+            typer.echo(rpt.read_text(encoding="utf-8"))
+            for gal in plan.synthesized_gals:
+                pld_path, _ = export_cupl_and_jedec(gal, parsed.project_name, tmp_dir, compile_jedec=False)
+                typer.secho(f"\n=== {pld_path.name} ({gal.device_type}) ===", bold=True)
+                typer.echo(pld_path.read_text(encoding="utf-8"))
+                if emit_verilog:
+                    v_path = export_portable_verilog(gal, parsed.project_name, tmp_dir)
+                    typer.secho(f"\n=== {v_path.name} (Verilog CPLD Hand-off) ===", bold=True)
+                    typer.echo(v_path.read_text(encoding="utf-8"))
+        return
 
     report_path = export_markdown_report(plan, output_dir)
     typer.secho(f"Wrote report: {report_path}", fg=typer.colors.GREEN)
@@ -124,8 +160,13 @@ def build_consolidation(
         typer.secho(f"Generated {gal.designator} ({gal.device_type}): {pld_path.name}, {csv_path.name}", fg=typer.colors.CYAN)
         if jed_path:
             typer.secho(f"Compiled JEDEC: {jed_path}", fg=typer.colors.GREEN)
+        if eprom:
+            bin_path, hex_path, note = export_eprom_lut(gal, output_dir, eprom_part=eprom)
+            typer.secho(f"Generated EPROM LUT ({eprom.upper()}): {bin_path.name}, {hex_path.name} — {note}", fg=typer.colors.CYAN)
+        if emit_verilog:
+            v_path = export_portable_verilog(gal, parsed.project_name, output_dir)
+            typer.secho(f"Generated Verilog CPLD module: {v_path.name}", fg=typer.colors.CYAN)
 
 
 if __name__ == "__main__":
     app()
-

@@ -13,11 +13,22 @@ def export_truth_table_csv(gal: SynthesizedGal, output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     csv_path = output_dir / f"{gal.designator}_truth_table.csv"
 
-    inputs = [
+    pin_inputs = [
         gal.pinout[p].net_name
         for p in sorted(gal.pinout.keys())
         if gal.pinout[p].direction == "INPUT"
     ]
+    def _collect_vars(node) -> set[str]:
+        if node.op == "VAR":
+            return {str(node.val)}
+        found: set[str] = set()
+        for arg in getattr(node, "args", ()):
+            found |= _collect_vars(arg)
+        return found
+
+    ast_vars = {v for _, ast in cone_asts.values() for v in _collect_vars(ast)}
+    feedback_inputs = sorted(v for v in ast_vars if v not in pin_inputs)
+    inputs = pin_inputs + feedback_inputs
     outputs = [
         gal.pinout[p].net_name
         for p in sorted(gal.pinout.keys())
