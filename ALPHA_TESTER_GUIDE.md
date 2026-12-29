@@ -9,7 +9,7 @@ Thank you for helping alpha-test **`kicad2gal`** on real-world retrocomputing sc
 
 ### A. Install `kicad2gal`
 ```bash
-git clone https://github.comlynchaj/kicad2gal.git
+git clone https://github.com/lynchaj/kicad2gal.git
 
 cd kicad2gal
 python3 -m venv .venv
@@ -21,8 +21,7 @@ pytest -v
 ### B. Install `galasm` (for `.jed` Fuse-Map Compilation)
 `kicad2gal` automatically invokes `galasm` during `build` whenever `galasm` is on your `PATH`:
 ```bash
-git clone https://github.comlynchaj/kicad2gal.git
- /tmp/galasm
+git clone https://github.com/lynchaj/kicad2gal.git
 make -C /tmp/galasm/src
 sudo cp /tmp/galasm/src/galasm /usr/local/bin/
 ```
