@@ -94,7 +94,7 @@ def export_cupl_and_jedec(
 
     def _to_mapped_galasm_expr(rhs_raw: str) -> str:
         out_tokens: list[str] = []
-        for tok in rhs_raw.replace("(", " ( ").replace(")", " ) ").split():
+        for tok in re.findall(r"!?Net-\([^)]+\)|!?[^\s()&#]+#?|(?<=\s)#(?=\s)|[&()]", rhs_raw):
             if tok == "&":
                 out_tokens.append("*")
             elif tok == "#":
