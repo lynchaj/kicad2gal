@@ -231,6 +231,48 @@ def solve_gal_consolidation(
         bridge_nets=bridge_nets,
     )
 
+def _bin_cost(dev_type: str, cfg: SolverConfig) -> int:
+    if dev_type == "GAL16V8":
+        return cfg.gal16v8_cost
+    if dev_type == "GAL22V10":
+        return cfg.gal22v10_cost
+    return _PLD_CAPABILITIES[dev_type][8]
+
+def _try_pack_all(cones: list[LogicCone], dev_type: str, cfg: SolverConfig, bin_index: int) -> _BinState | None:
+    cand = _BinState(dev_type=dev_type)
+    for c in cones:
+        if not cand.can_fit(c, cfg, bin_index=bin_index):
+            return None
+        cand.cones.append(c)
+    return cand
+
+def _merge_sparse_bins(bins: list[_BinState], dev_order: list[str], cfg: SolverConfig) -> list[_BinState]:
+    """Iteratively fuses pairs of bins when a single PLD costs less than two separate PLDs."""
+    merged = True
+    while merged and len(bins) > 1:
+        merged = False
+        best_pair: tuple[int, int, _BinState, int] | None = None
+        for i in range(len(bins)):
+            for j in range(i + 1, len(bins)):
+                pair_cost = _bin_cost(bins[i].dev_type, cfg) + _bin_cost(bins[j].dev_type, cfg)
+                combined_cones = bins[i].cones + bins[j].cones
+                for dev in dev_order:
+                    dev_c = _bin_cost(dev, cfg)
+                    if dev_c >= pair_cost:
+                        continue
+                    fused = _try_pack_all(combined_cones, dev, cfg, bin_index=i)
+                    if fused is not None:
+                        saving = pair_cost - dev_c
+                        if best_pair is None or saving > best_pair[3]:
+                            best_pair = (i, j, fused, saving)
+                        break
+        if best_pair is not None:
+            i, j, fused_bin, _ = best_pair
+            bins[i] = fused_bin
+            bins.pop(j)
+            merged = True
+    return bins
+
 def _pack_cones_minimal_cost(cones: list[LogicCone], cfg: SolverConfig) -> list[_BinState] | None:
     if not cones:
         return []
@@ -240,33 +282,46 @@ def _pack_cones_minimal_cost(cones: list[LogicCone], cfg: SolverConfig) -> list[
         key=lambda c: (
             0 if any(_net_matches(c.output_net, ln) for ln in locked_nets) else 1,
             c.clock_net or "",
+            -len(c.input_nets),
             -c.product_term_count,
         ),
     )
-    dev_order = [d for d in cfg.allowed_devices if d in _PLD_CAPABILITIES]
+    dev_order = sorted(
+        [d for d in cfg.allowed_devices if d in _PLD_CAPABILITIES],
+        key=lambda d: _bin_cost(d, cfg),
+    )
     if not dev_order:
         return None
 
     bins: list[_BinState] = []
     for cone in ordered:
-        placed = False
+        c_ins = set(cone.input_nets) | {cone.output_net}
+        best_idx = -1
+        best_overlap = -1
         for idx, b in enumerate(bins):
             if b.can_fit(cone, cfg, bin_index=idx):
-                b.cones.append(cone)
+                b_nets = {inp for c in b.cones for inp in c.input_nets} | {c.output_net for c in b.cones}
+                overlap = len(c_ins & b_nets)
+                if overlap > best_overlap:
+                    best_overlap = overlap
+                    best_idx = idx
+        if best_idx >= 0:
+            bins[best_idx].cones.append(cone)
+            continue
+
+        placed = False
+        new_idx = len(bins)
+        for dev in dev_order:
+            new_bin = _BinState(dev_type=dev)
+            if new_bin.can_fit(cone, cfg, bin_index=new_idx):
+                new_bin.cones.append(cone)
+                bins.append(new_bin)
                 placed = True
                 break
         if not placed:
-            new_idx = len(bins)
-            for dev in dev_order:
-                new_bin = _BinState(dev_type=dev)
-                if new_bin.can_fit(cone, cfg, bin_index=new_idx):
-                    new_bin.cones.append(cone)
-                    bins.append(new_bin)
-                    placed = True
-                    break
-        if not placed:
             return None
-    return bins
+
+    return _merge_sparse_bins(bins, dev_order, cfg)
 
 def _assign_physical_pins(
     designator: str,
