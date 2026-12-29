@@ -21,7 +21,7 @@ pytest -v
 ### B. Install `galasm` (for `.jed` Fuse-Map Compilation)
 `kicad2gal` automatically invokes `galasm` during `build` whenever `galasm` is on your `PATH`:
 ```bash
-git clone https://github.com/lynchaj/kicad2gal.git
+git clone https://github.com/daveho/galasm.git /tmp/galasm
 make -C /tmp/galasm/src
 sudo cp /tmp/galasm/src/galasm /usr/local/bin/
 ```
