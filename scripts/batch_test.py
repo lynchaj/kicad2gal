@@ -16,24 +16,29 @@ DEFAULT_PROJECTS = [
 ]
 
 def find_top_level_schematics(root_dir: Path) -> list[Path]:
-    """Finds top-level .kicad_sch or .sch files, skipping autosaves, backups, and sub-sheets."""
+    """Finds top-level .kicad_sch or .sch files across nested folders (including !development / !retired)."""
     all_sch = sorted(
         list(root_dir.rglob("*.kicad_sch")) + list(root_dir.rglob("*.sch"))
     )
+    # Collect any sub-sheet filenames explicitly referenced by a parent schematic
+    referenced_subsheets: set[Path] = set()
+    for sch in all_sch:
+        if sch.name.startswith("_autosave-"):
+            continue
+        txt = sch.read_text(encoding="utf-8", errors="replace")
+        for cand in all_sch:
+            if cand != sch and cand.name in txt:
+                referenced_subsheets.add(cand.resolve())
+
     top_level: list[Path] = []
     for sch in all_sch:
         if sch.name.startswith("_autosave-"):
             continue
-        if any(part.startswith(".") or part == "backups" or "backup" in part.lower() for part in sch.parts):
+        if any(part.startswith(".") or "backup" in part.lower() for part in sch.parts):
             continue
         if sch.suffix == ".sch" and sch.with_suffix(".kicad_sch").exists():
             continue
-        parent_has_sch = any(
-            p.suffix in (".kicad_sch", ".sch") and not p.name.startswith("_autosave-")
-            for p in sch.parent.parent.glob("*")
-            if p.is_file()
-        )
-        if parent_has_sch and sch.parent != root_dir:
+        if sch.resolve() in referenced_subsheets:
             continue
         top_level.append(sch)
     return top_level
@@ -80,11 +85,8 @@ def main() -> None:
 
         for sch in schematics:
             siblings = [s for s in schematics if s.parent == sch.parent]
-            board_label = (
-                f"{sch.parent.name}__{sch.stem}"
-                if len(siblings) > 1 and sch.parent != src_root
-                else (sch.parent.name if sch.parent != src_root else sch.stem)
-            )
+            rel_parent = "__".join(sch.parent.relative_to(src_root).parts) if sch.parent != src_root else ""
+            board_label = f"{rel_parent}__{sch.stem}" if (len(siblings) > 1 and rel_parent) else (rel_parent or sch.stem)
             board_out = out_root / proj_name / board_label
             board_out.mkdir(parents=True, exist_ok=True)
             log_path = board_out / "analysis_and_build.log"

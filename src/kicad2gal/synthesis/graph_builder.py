@@ -155,7 +155,16 @@ def _expand_net_ast(
             combined = BoolNode("AND", args=(combined, nxt))
         return combined, max_d
 
-    return _eval_single_driver(drvs[0], net_drivers, components, nets, visited | {net_name}, used_refs)
+    sub_used: set[str] = set()
+    node, depth = _eval_single_driver(drvs[0], net_drivers, components, nets, visited | {net_name}, sub_used)
+    # Do not inline oversized sub-cones (>16 PT, e.g. 74LS688 with 8 DIP switches) into downstream gates;
+    # keep that IC physical and treat its output net as a single clean GAL input variable.
+    if visited:
+        _, sub_terms = minimize_to_sop(node)
+        if len(sub_terms) > 16:
+            return var(net_name), 0
+    used_refs.update(sub_used)
+    return node, depth
 
 def _eval_single_driver(
     drv: UnitDriver,
