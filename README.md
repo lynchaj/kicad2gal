@@ -8,6 +8,11 @@
 
 ---
 
+## Safety & Read-Only Guarantee
+
+* **Your KiCad files are strictly read-only:** `kicad2gal` never edits, renames, or overwrites your `.kicad_sch`, `.sch`, `-cache.lib`, `.kicad_pro`, or PCB files.
+* **No disk writes without `-o`:** Running `kicad2gal analyze` or `kicad2gal build` without `-o / --output-dir` prints everything to `stdout` without creating any files or directories.
+
 ## Why Use `kicad2gal`?
 
 Homebrew computer boards often accumulate a "sea of 74LS/74HCT" glue logic—address decoders (`74LS138`/`139`), gating (`74LS00`/`08`/`32`), inverters (`74LS04`/`14`), multiplexers (`74LS151`/`153`/`157`), and latches (`74LS74`/`273`). `kicad2gal` automates the tedious, error-prone job of consolidating that logic:
@@ -58,6 +63,8 @@ kicad2gal build path/to/board.kicad_sch -o ./gal_consolidation
 
 # 4. Optional: Also generate a PROM/EPROM lookup-table (.bin/.hex) or portable Verilog (.v)
 kicad2gal build path/to/board.kicad_sch -o ./gal_consolidation --eprom 27C64 --emit-verilog
+# 5. Target specific Tier-1 PLDs (GAL20V8, PAL16L8, or 'all')
+kicad2gal build path/to/board.kicad_sch --device GAL20V8 --device PAL16L8
 ```
 
 ---
