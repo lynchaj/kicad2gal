@@ -4,9 +4,11 @@ import math
 
 Point = tuple[float, float]
 
+
 def snap_point(x: float, y: float, precision: int = 3) -> Point:
     """Rounds coordinates to avoid floating-point drift on KiCad grid points."""
     return (round(x, precision), round(y, precision))
+
 
 def transform_pin_to_sheet(
     pin_x: float,
@@ -29,6 +31,7 @@ def transform_pin_to_sheet(
 
     return snap_point(sym_x + rx, sym_y - ry)
 
+
 def _point_on_segment(pt: Point, a: Point, b: Point, tol: float = 0.05) -> bool:
     if max(abs(a[0]), abs(a[1]), abs(b[0]), abs(b[1])) > 500:
         tol = 2.0
@@ -46,14 +49,18 @@ def _point_on_segment(pt: Point, a: Point, b: Point, tol: float = 0.05) -> bool:
     dist = abs(dy * px - dx * py + bx * ay - by * ax) / seg_len
     return dist <= tol
 
+
 class ConnectivityGraph:
-    """Disjoint-set (Union-Find) resolver for sheet coordinates and named nets."""
+    """Disjoint-set (Union-Find) resolver with 2D spatial wire indexing."""
+
+    _CELL = 500.0
 
     def __init__(self) -> None:
         self._parent: dict[str, str] = {}
         self._labels: dict[str, set[str]] = {}
         self._global_labels: dict[str, set[str]] = {}
-        self._wires: list[tuple[Point, Point]] = []
+        self._wire_grid: dict[tuple[int, int], list[tuple[Point, Point]]] = {}
+        self._snapped: set[str] = set()
 
     def find(self, node: str) -> str:
         if node not in self._parent:
@@ -75,12 +82,23 @@ class ConnectivityGraph:
             self._global_labels.setdefault(ra, set()).update(self._global_labels.pop(rb))
 
     def add_wire(self, p1: Point, p2: Point) -> None:
-        self._wires.append((p1, p2))
         self.union(self.pt_key(p1), self.pt_key(p2))
+        tol = 2.0 if max(abs(p1[0]), abs(p1[1]), abs(p2[0]), abs(p2[1])) > 500 else 0.05
+        x0 = int(math.floor((min(p1[0], p2[0]) - tol) / self._CELL))
+        x1 = int(math.floor((max(p1[0], p2[0]) + tol) / self._CELL))
+        y0 = int(math.floor((min(p1[1], p2[1]) - tol) / self._CELL))
+        y1 = int(math.floor((max(p1[1], p2[1]) + tol) / self._CELL))
+        for cx in range(x0, x1 + 1):
+            for cy in range(y0, y1 + 1):
+                self._wire_grid.setdefault((cx, cy), []).append((p1, p2))
 
     def _snap_to_wires(self, pt: Point) -> None:
         key = self.pt_key(pt)
-        for w1, w2 in self._wires:
+        if key in self._snapped:
+            return
+        self._snapped.add(key)
+        cell = (int(math.floor(pt[0] / self._CELL)), int(math.floor(pt[1] / self._CELL)))
+        for w1, w2 in self._wire_grid.get(cell, ()):
             if _point_on_segment(pt, w1, w2):
                 self.union(key, self.pt_key(w1))
 

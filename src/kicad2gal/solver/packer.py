@@ -154,43 +154,85 @@ def solve_gal_consolidation(
             bridge_nets=[],
         )
 
-    best_score = 0
-    best_bins: list[_BinState] = []
-
     max_supported_pt = max((_PLD_CAPABILITIES[d][2] for d in cfg.allowed_devices if d in _PLD_CAPABILITIES), default=16)
     unfit_refs = {r for c in cones if c.product_term_count > max_supported_pt for r in c.source_refs}
+    candidate_refs = [r for r in eligible_refs if r not in unfit_refs] or eligible_refs
     eligible_set = set(eligible_refs)
-    num_ics = len(eligible_refs)
-    for mask in range(1, 1 << num_ics):
-        target_ics = {eligible_refs[i] for i in range(num_ics) if (mask >> i) & 1}
-        required_cones = [c for c in cones if c.source_refs & target_ics]
-        if any(not (c.source_refs & eligible_set).issubset(target_ics) for c in required_cones):
+
+    adj: dict[str, set[str]] = {r: set() for r in candidate_refs}
+    for c in cones:
+        c_refs = [r for r in c.source_refs if r in adj]
+        for r1 in c_refs:
+            adj[r1].update(c_refs)
+
+    visited: set[str] = set()
+    groups: list[list[str]] = []
+    for r in candidate_refs:
+        if r in visited:
+            continue
+        comp_grp: list[str] = []
+        stack = [r]
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            comp_grp.append(cur)
+            stack.extend(sorted(adj[cur] - visited))
+        groups.append(sorted(comp_grp))
+
+    best_bins: list[_BinState] = []
+
+    for grp in groups:
+        grp_set = set(grp)
+        grp_cones = [c for c in cones if c.source_refs & grp_set]
+        if not grp_cones:
             continue
 
-        bins = _pack_cones_minimal_cost(required_cones, cfg)
-        if bins is None:
-            continue
+        subsets: list[set[str]] = []
+        if len(grp) <= 12:
+            for mask in range(1, 1 << len(grp)):
+                subsets.append({grp[i] for i in range(len(grp)) if (mask >> i) & 1})
+        else:
+            subsets.append(set(grp))
+            for idx in range(len(grp)):
+                subsets.append(set(grp) - {grp[idx]})
+                subsets.append({grp[idx]})
 
-        removable_count = sum(
-            1 for r in target_ics if _is_fully_removable_ic(components[r])
-        )
-        absorbed_discrete = {
-            r for c in required_cones for r in c.source_refs
-            if r in components and r not in eligible_set and r.upper().startswith(("Q", "D"))
-        }
-        if (removable_count + len(absorbed_discrete) - len(bins)) < cfg.min_net_package_reduction:
-            continue
-        gal_cost = sum(
-            cfg.gal16v8_cost
-            if b.dev_type == "GAL16V8"
-            else (cfg.gal22v10_cost if b.dev_type == "GAL22V10" else _PLD_CAPABILITIES[b.dev_type][8])
-            for b in bins
-        )
-        bridge_penalty = len(_count_bridge_nets(bins)) * cfg.inter_gal_bridge_cost
-        score = removable_count * cfg.eliminated_ic_reward - gal_cost - bridge_penalty
-        if score > best_score:
-            best_score = score
-            best_bins = bins
+        grp_best_score = 0
+        grp_best_bins: list[_BinState] = []
+
+        for target_ics in subsets:
+            required_cones = [c for c in grp_cones if c.source_refs & target_ics]
+            if not required_cones:
+                continue
+            if any(not (c.source_refs & eligible_set).issubset(target_ics) for c in required_cones):
+                continue
+
+            bins = _pack_cones_minimal_cost(required_cones, cfg)
+            if bins is None:
+                continue
+
+            removable_count = sum(1 for r in target_ics if _is_fully_removable_ic(components[r]))
+            absorbed_discrete = {
+                r for c in required_cones for r in c.source_refs
+                if r in components and r not in eligible_set and r.upper().startswith(("Q", "D"))
+            }
+            if (removable_count + len(absorbed_discrete) - len(bins)) < cfg.min_net_package_reduction:
+                continue
+            gal_cost = sum(
+                cfg.gal16v8_cost
+                if b.dev_type == "GAL16V8"
+                else (cfg.gal22v10_cost if b.dev_type == "GAL22V10" else _PLD_CAPABILITIES[b.dev_type][8])
+                for b in bins
+            )
+            bridge_penalty = len(_count_bridge_nets(bins)) * cfg.inter_gal_bridge_cost
+            score = removable_count * cfg.eliminated_ic_reward - gal_cost - bridge_penalty
+            if score > grp_best_score:
+                grp_best_score = score
+                grp_best_bins = bins
+
+        best_bins.extend(grp_best_bins)
 
     synthesized_gals = [
         _assign_physical_pins(

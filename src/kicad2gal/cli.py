@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
+from rich.console import Console
 import tempfile
 import typer
 import yaml
@@ -22,6 +22,8 @@ app = typer.Typer(
     help="Consolidate KiCad (v4-v10) discrete 74xx/CD4xxx glue logic into GAL/PAL PLDs, PROM/EPROM LUTs, or Verilog.",
     no_args_is_help=True,
 )
+
+status_console = Console(stderr=True)
 
 DEFAULT_DEVICES_DIR = Path(__file__).resolve().parents[2] / "devices"
 
@@ -75,9 +77,12 @@ def analyze_schematic(
     raw_cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
     rule_cfg = RuleAuditConfig.from_dict(raw_cfg or {})
 
-    parsed = parse_kicad_project(schematic)
-    matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
-    cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
+    with status_console.status(f'[cyan]Analyzing {schematic.name}...[/cyan]') as st:
+        parsed = parse_kicad_project(schematic)
+        st.update(f'[cyan]Auditing {len(parsed.components)} components...[/cyan]')
+        matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
+        st.update('[cyan]Synthesizing logic cones...[/cyan]')
+        cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
 
     typer.secho(f"Project: {parsed.project_name} | Nets: {len(parsed.nets)} | Components: {len(parsed.components)}", bold=True)
     typer.secho("\n--- Component Eligibility Audit ---", bold=True)
@@ -124,9 +129,12 @@ def build_consolidation(
                     expanded.append(t)
         solver_cfg.allowed_devices = expanded
 
-    parsed = parse_kicad_project(schematic)
-    matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
-    cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
+    with status_console.status(f'[cyan]Analyzing {schematic.name}...[/cyan]') as st:
+        parsed = parse_kicad_project(schematic)
+        st.update(f'[cyan]Auditing {len(parsed.components)} components...[/cyan]')
+        matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
+        st.update('[cyan]Synthesizing logic cones...[/cyan]')
+        cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
     plan = solve_gal_consolidation(parsed.project_name, parsed.components, cones, registry.plds, solver_cfg)
 
     if output_dir is None:

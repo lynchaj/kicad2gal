@@ -60,6 +60,26 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
     if not gal.absorbed_cones:
         return
 
+    def _eval_vec(node: BoolNode, env_map: dict[str, bool]) -> bool:
+        if node.op == "CONST":
+            return bool(node.val)
+        if node.op == "VAR":
+            k = str(node.val)
+            if k in env_map:
+                return env_map[k]
+            if f"{k}*" in env_map:
+                return env_map[f"{k}*"]
+            return False
+        if node.op == "NOT":
+            return not _eval_vec(node.args[0], env_map)
+        if node.op == "AND":
+            return _eval_vec(node.args[0], env_map) and _eval_vec(node.args[1], env_map)
+        if node.op == "OR":
+            return _eval_vec(node.args[0], env_map) or _eval_vec(node.args[1], env_map)
+        if node.op == "XOR":
+            return _eval_vec(node.args[0], env_map) ^ _eval_vec(node.args[1], env_map)
+        return False
+
     def _collect_vars(node: BoolNode) -> set[str]:
         if node.op == "VAR":
             return {str(node.val)}
@@ -120,7 +140,7 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
                 ):
                     chars.append("X")
                 else:
-                    val = eval_node(cone_asts[assign.net_name][1], full_env)
+                    val = _eval_vec(cone_asts[assign.net_name][1], full_env)
                     chars.append("H" if val else "L")
             else:
                 chars.append("N")
@@ -172,7 +192,7 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
                 next_reg: dict[str, bool] = {}
                 for rn in reg_nets:
                     if rn in cone_asts:
-                        next_reg[rn] = bool(eval_node(cone_asts[rn][1], prev_full))
+                        next_reg[rn] = bool(_eval_vec(cone_asts[rn][1], prev_full))
                     else:
                         next_reg[rn] = reg_state.get(rn, False)
                 reg_state = next_reg

@@ -134,28 +134,56 @@ def _simplify_ast(node: BoolNode) -> BoolNode:
         return BoolNode("XOR", args=(a, b))
     return node
 
-def _ast_to_sop_sets(node: BoolNode) -> list[frozenset[str]]:
-    """Distributes AND over OR to produce minimal Sum-of-Products literal sets."""
+def _prune_sop(terms: list[frozenset[str]]) -> list[frozenset[str]]:
+    """Deduplicates and absorbs redundant product terms (A | A&B -> A) in-flight."""
+    if not terms:
+        return []
+    unique = sorted(set(terms), key=len)
+    if len(unique[0]) == 0:
+        return [frozenset()]
+    minimal: list[frozenset[str]] = []
+    for term in unique:
+        if any(existing.issubset(term) for existing in minimal):
+            continue
+        minimal.append(term)
+        if len(minimal) > 2048:
+            break
+    return minimal
+
+
+def _ast_to_sop_sets(node: BoolNode, memo: dict[int, list[frozenset[str]]] | None = None) -> list[frozenset[str]]:
+    """Distributes AND over OR with memoization and in-flight absorption to prevent exponential blowup."""
+    if memo is None:
+        memo = {}
+    nid = id(node)
+    if nid in memo:
+        return memo[nid]
+
+    res: list[frozenset[str]]
     if node.op == "CONST":
-        return [frozenset()] if node.val else []
-    if node.op == "VAR":
-        return [frozenset([str(node.val)])]
-    if node.op == "NOT" and node.args[0].op == "VAR":
-        return [frozenset([f"!{node.args[0].val}"])]
-    if node.op == "OR":
-        return _ast_to_sop_sets(node.args[0]) + _ast_to_sop_sets(node.args[1])
-    if node.op == "AND":
-        left = _ast_to_sop_sets(node.args[0])
-        right = _ast_to_sop_sets(node.args[1])
-        combined: list[frozenset[str]] = []
-        for l_term, r_term in product(left, right):
-            merged = l_term | r_term
-            # Drop contradictory terms (X & !X = 0)
-            if any((lit[1:] if lit.startswith("!") else f"!{lit}") in merged for lit in merged):
-                continue
-            combined.append(merged)
-        return combined
-    if node.op == "XOR":
+        res = [frozenset()] if node.val else []
+    elif node.op == "VAR":
+        res = [frozenset([str(node.val)])]
+    elif node.op == "NOT" and node.args[0].op == "VAR":
+        res = [frozenset([f"!{node.args[0].val}"])]
+    elif node.op == "OR":
+        res = _prune_sop(_ast_to_sop_sets(node.args[0], memo) + _ast_to_sop_sets(node.args[1], memo))
+    elif node.op == "AND":
+        left = _ast_to_sop_sets(node.args[0], memo)
+        right = _ast_to_sop_sets(node.args[1], memo)
+        if not left or not right:
+            res = []
+        else:
+            combined: list[frozenset[str]] = []
+            for l_term, r_term in product(left, right):
+                merged = l_term | r_term
+                if any((lit[1:] if lit.startswith("!") else f"!{lit}") in merged for lit in merged):
+                    continue
+                combined.append(merged)
+                if len(combined) > 8192:
+                    combined = _prune_sop(combined)
+            res = _prune_sop(combined)
+    elif node.op == "XOR":
         a, b = node.args
         expanded = BoolNode(
             "OR",
@@ -164,8 +192,12 @@ def _ast_to_sop_sets(node: BoolNode) -> list[frozenset[str]]:
                 BoolNode("AND", args=(_simplify_ast(BoolNode("NOT", args=(a,))), b)),
             ),
         )
-        return _ast_to_sop_sets(expanded)
-    return []
+        res = _ast_to_sop_sets(expanded, memo)
+    else:
+        res = []
+
+    memo[nid] = res
+    return res
 
 def minimize_to_sop(node: BoolNode) -> tuple[list[str], list[str]]:
     """Returns (active_input_vars, minimized_sop_terms) in CUPL/GALasm syntax."""
