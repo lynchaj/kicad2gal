@@ -40,4 +40,4 @@ def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> 
     if shutil.which("galasm"):
         assert jed_path is not None and jed_path.exists()
         jed_text = jed_path.read_text(encoding="utf-8")
-        assert "*QP24" in jed_text
+        assert "*QF5892" in jed_text
