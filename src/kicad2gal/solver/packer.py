@@ -169,7 +169,11 @@ def solve_gal_consolidation(
         removable_count = sum(
             1 for r in target_ics if _is_fully_removable_ic(components[r])
         )
-        if removable_count <= len(bins) and not cfg.force_include_refs:
+        absorbed_discrete = {
+            r for c in required_cones for r in c.source_refs
+            if r in components and r not in eligible_set and not components[r].lib_id.endswith(":R")
+        }
+        if (removable_count + len(absorbed_discrete)) <= len(bins):
             continue
         gal_cost = sum(
             cfg.gal16v8_cost
