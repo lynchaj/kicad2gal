@@ -75,7 +75,7 @@ def build_logic_cones(
         )
         in_vars, sop_terms = minimize_to_sop(ast)
         # Reject asynchronous combinational feedback loops (e.g., cross-coupled NAND/NOR SR latches)
-        if mode == MacrocellMode.COMBINATIONAL and out_net in input_nets:
+        if out_net in input_nets:
             continue
         cones.append(
             LogicCone(
