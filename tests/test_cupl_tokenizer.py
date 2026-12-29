@@ -163,3 +163,36 @@ def test_constant_vcc_and_gnd_equations_assemble_in_galasm(tmp_path: Path) -> No
     assert "CONST_LO = GND" in pld_txt
     if shutil.which("galasm"):
         assert jed_path is not None and jed_path.exists()
+
+
+def test_net_and_sheet_names_with_spaces_assemble_in_galasm(tmp_path: Path) -> None:
+    gal = SynthesizedGal(
+        designator="GAL1",
+        device_type="GAL16V8",
+        mode="complex",
+        pinout={
+            1: GalPinAssignment(pin_number=1, net_name="CPU chip:/BGACK", direction="INPUT"),
+            2: GalPinAssignment(pin_number=2, net_name="CLK_25.1750 MHz", direction="INPUT"),
+            18: GalPinAssignment(
+                pin_number=18,
+                net_name="PIX_OUT",
+                direction="OUTPUT_COMB",
+                equation="CPU chip:/BGACK & !CLK_25.1750 MHz",
+            ),
+        },
+        absorbed_cones=[
+            LogicCone(
+                output_net="PIX_OUT",
+                mode=MacrocellMode.COMBINATIONAL,
+                sop_terms=["CPU chip:/BGACK & !CLK_25.1750 MHz"],
+                input_nets=["CPU chip:/BGACK", "CLK_25.1750 MHz"],
+                product_term_count=1,
+                source_refs={"U1"},
+            ),
+        ],
+    )
+    pld_path, jed_path = export_cupl_and_jedec(gal=gal, project_name="space_test", output_dir=tmp_path, compile_jedec=True)
+    pld_txt = pld_path.read_text(encoding="utf-8")
+    assert "PIX_OUT = nBGACK * /CLK_2_74" in pld_txt
+    if shutil.which("galasm"):
+        assert jed_path is not None and jed_path.exists()
