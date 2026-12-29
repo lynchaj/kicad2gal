@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml/badge.svg)](https://github.com/lynchaj/kicad2gal/actions/workflows/ci.yml)
 
-**Status:** Functional Alpha
+**Status:** Functional Alpha — **Ready for Limited Alpha Testing!** See **[ALPHA_TESTER_GUIDE.md](ALPHA_TESTER_GUIDE.md)** for setup, batch scanning, and reporting instructions.
 
 `kicad2gal` is a command-line EDA utility for retrocomputing, S-100, RC2014, and homebrew CPU builders. It reads hierarchical **KiCad schematics** across versions **v4 through v10**, finds discrete **74xx and CD4xxx** glue-logic chips, checks electrical and timing safety rules, and compiles minimized logic into programmable devices (**GAL16V8**, **GAL20V8**, **GAL22V10**, classic bipolar **PALs**, or **PROM/EPROM** lookup tables).
 
@@ -131,7 +131,7 @@ Running `kicad2gal build <schematic> -o ./gal_consolidation` produces:
 
 1. **`consolidation_report.md`** — Package-reduction summary, **Eliminated Components** (safe to remove from BOM/PCB), **Retained / Excluded Components** (including partially absorbed ICs with newly freed spare gates), and pinout tables for every synthesized PLD.
 2. **`<GAL>.pld`** — `GALasm`-compatible source file (`<= 8`-character pin identifiers + full KiCad net cross-reference table in the `DESCRIPTION` footer).
-3. **`<GAL>.jed`** — Standard JEDEC fuse map ready to burn with `minipro` or XGecu software:
+3. **`<GAL>.jed`** — Standard JEDEC fuse map with embedded **JESD3-C `*QV` / `*V` test vectors** (combinational truth-table vectors plus multi-cycle sequential vectors with asynchronous reset and clock stepping) and verified ETX transmission checksums, ready to burn with `minipro` or XGecu software:
    ```bash
    minipro -p ATF16V8B -w ./gal_consolidation/GAL1.jed
    minipro -p ATF22V10C -w ./gal_consolidation/GAL2.jed
