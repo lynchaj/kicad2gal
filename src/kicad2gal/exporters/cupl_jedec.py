@@ -50,6 +50,99 @@ def _to_galasm_expr(rhs: str) -> str:
             out.append(sanitize_cupl_name(tok))
     return " ".join(out).replace("/ ", "/")
 
+
+def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: int, max_vectors: int = 256) -> None:
+    """Appends JESD3-C *QV / *V test vectors to a compiled JEDEC file and updates the ETX checksum."""
+    from itertools import product
+    from kicad2gal.models import MacrocellMode
+    from kicad2gal.synthesis.boolean_expr import BoolNode, eval_node, parse_equation_rhs
+
+    if not gal.absorbed_cones:
+        return
+
+    def _collect_vars(node: BoolNode) -> set[str]:
+        if node.op == "VAR":
+            return {str(node.val)}
+        out: set[str] = set()
+        for a in node.args:
+            out |= _collect_vars(a)
+        return out
+
+    pin_inputs = [
+        gal.pinout[p].net_name
+        for p in sorted(gal.pinout.keys())
+        if gal.pinout[p].direction == "INPUT"
+    ]
+    cone_asts = {
+        c.output_net: (c.mode, parse_equation_rhs(" | ".join(c.sop_terms), {}))
+        for c in gal.absorbed_cones
+    }
+    ast_vars = {v for _, ast in cone_asts.values() for v in _collect_vars(ast)}
+    has_feedback = any(v not in pin_inputs for v in ast_vars)
+    has_reg = any(m == MacrocellMode.REGISTERED for m, _ in cone_asts.values())
+
+    ar_neg = gal.global_ar_expr.startswith("!") if gal.global_ar_expr else False
+    ar_net = gal.global_ar_expr.lstrip("!") if gal.global_ar_expr else None
+
+    eval_inputs = pin_inputs[:8]  # up to 2^8 = 256 vectors per chip
+    vectors: list[str] = []
+
+    for bits in product((False, True), repeat=len(eval_inputs)):
+        if len(vectors) >= max_vectors:
+            break
+        env = dict(zip(eval_inputs, bits))
+        for extra in pin_inputs[8:]:
+            env[extra] = False
+
+        ar_active = ((not env.get(ar_net, False)) if ar_neg else env.get(ar_net, False)) if ar_net else False
+        chars: list[str] = []
+        for p in range(1, total_pins + 1):
+            assign = gal.pinout.get(p)
+            if assign is None or assign.direction in ("POWER_GND", "POWER_VCC", "SPARE"):
+                chars.append("N")
+            elif assign.direction == "CLOCK":
+                chars.append("C" if (has_reg and not ar_active) else "0")
+            elif assign.direction == "INPUT":
+                chars.append("1" if env.get(assign.net_name, False) else "0")
+            elif assign.direction.startswith("OUTPUT"):
+                if has_feedback or assign.net_name not in cone_asts:
+                    chars.append("X")
+                elif assign.direction == "OUTPUT_REG":
+                    if ar_active:
+                        chars.append("L")
+                    else:
+                        val = eval_node(cone_asts[assign.net_name][1], env)
+                        chars.append("H" if val else "L")
+                else:
+                    val = eval_node(cone_asts[assign.net_name][1], env)
+                    chars.append("H" if val else "L")
+            else:
+                chars.append("N")
+        vectors.append("".join(chars))
+
+    if not vectors:
+        return
+
+    raw = jed_path.read_bytes()
+    if b"\x02" not in raw or b"\x03" not in raw:
+        return
+
+    stx_idx = raw.index(b"\x02")
+    etx_idx = raw.index(b"\x03")
+    body = raw[stx_idx:etx_idx].decode("ascii", errors="replace").rstrip("\r\n")
+    if body.endswith("*"):
+        body = body[:-1].rstrip("\r\n")
+
+    vec_lines = [f"*QV{len(vectors)}"]
+    for idx, vec in enumerate(vectors, 1):
+        vec_lines.append(f"*V{idx:04d} {vec}")
+    vec_lines.append("*")
+
+    new_stx_to_etx = (body + "\n" + "\n".join(vec_lines) + "\n\x03").encode("ascii")
+    csum = sum(new_stx_to_etx) & 0xFFFF
+    jed_path.write_bytes(raw[:stx_idx] + new_stx_to_etx + f"{csum:04x}\n".encode("ascii"))
+
+
 def export_cupl_and_jedec(
     gal: SynthesizedGal,
     project_name: str,
@@ -160,5 +253,6 @@ def export_cupl_and_jedec(
         candidate_jed = pld_path.with_suffix(".jed")
         if res.returncode == 0 and candidate_jed.exists():
             jed_path = candidate_jed
+            _append_jedec_test_vectors(jed_path, gal, total_pins)
 
     return pld_path, jed_path

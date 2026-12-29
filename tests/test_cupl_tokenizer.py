@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-import pytest
 
 from kicad2gal.exporters.cupl_jedec import export_cupl_and_jedec
-from kicad2gal.models import GalPinAssignment, SynthesizedGal
+from kicad2gal.models import GalPinAssignment, LogicCone, MacrocellMode, SynthesizedGal
 
 
 def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> None:
@@ -24,6 +23,16 @@ def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> 
                 equation="!Net-(37.465_90.170) & uPD7220:2xWCLK# # !BOARD_CS#",
             ),
         },
+        absorbed_cones=[
+            LogicCone(
+                output_net="~{CS_OUT}",
+                mode=MacrocellMode.COMBINATIONAL,
+                sop_terms=["!Net-(37.465_90.170) & uPD7220:2xWCLK#", "!BOARD_CS#"],
+                input_nets=["Net-(37.465_90.170)", "uPD7220:2xWCLK#", "BOARD_CS#"],
+                product_term_count=2,
+                source_refs={"U1"},
+            )
+        ],
     )
 
     pld_path, jed_path = export_cupl_and_jedec(
@@ -39,5 +48,11 @@ def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> 
 
     if shutil.which("galasm"):
         assert jed_path is not None and jed_path.exists()
-        jed_text = jed_path.read_text(encoding="utf-8")
+        raw = jed_path.read_bytes()
+        stx = raw.index(b"\x02")
+        etx = raw.index(b"\x03")
+        assert f"{sum(raw[stx : etx + 1]) & 0xFFFF:04x}" == raw[etx + 1 : etx + 5].decode("ascii").lower()
+        jed_text = raw.decode("ascii", errors="replace")
         assert "*QF5892" in jed_text
+        assert "*QV8" in jed_text
+        assert "*V0001 000NNNNNNNNNNNNNNHNNNNNN" in jed_text
