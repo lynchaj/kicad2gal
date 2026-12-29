@@ -169,6 +169,8 @@ def solve_gal_consolidation(
         removable_count = sum(
             1 for r in target_ics if _is_fully_removable_ic(components[r])
         )
+        if removable_count <= len(bins) and not cfg.force_include_refs:
+            continue
         gal_cost = sum(
             cfg.gal16v8_cost
             if b.dev_type == "GAL16V8"
@@ -201,7 +203,7 @@ def solve_gal_consolidation(
             retained.append(comp)
             continue
         dep_cones = [c for c in cones if ref in c.source_refs]
-        all_absorbed = all(id(c) in packed_cone_ids for c in dep_cones)
+        all_absorbed = bool(dep_cones) and (ref not in unfit_refs) and all(id(c) in packed_cone_ids for c in dep_cones)
         if all_absorbed and _is_fully_removable_ic(comp):
             eliminated.append(comp)
         elif not _is_fully_removable_ic(comp):
