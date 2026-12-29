@@ -274,6 +274,10 @@ def export_cupl_and_jedec(
                 out_tokens.append("+")
             elif tok in ("(", ")"):
                 out_tokens.append(tok)
+            elif tok == "'b'1":
+                out_tokens.append("VCC")
+            elif tok == "'b'0":
+                out_tokens.append("GND")
             else:
                 neg = tok.startswith("!")
                 core = tok[1:] if neg else tok

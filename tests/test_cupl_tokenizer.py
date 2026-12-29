@@ -140,3 +140,26 @@ def test_multi_cycle_sequential_vectors_with_async_reset(tmp_path: Path) -> None
         assert ("H", "L", "L") in states
         assert ("L", "H", "L") in states
         assert ("H", "H", "H") in states
+
+
+def test_constant_vcc_and_gnd_equations_assemble_in_galasm(tmp_path: Path) -> None:
+    gal = SynthesizedGal(
+        designator="GAL1",
+        device_type="GAL16V8",
+        mode="complex",
+        pinout={
+            1: GalPinAssignment(pin_number=1, net_name="A0", direction="INPUT"),
+            18: GalPinAssignment(pin_number=18, net_name="CONST_HI", direction="OUTPUT_COMB", equation="'b'1"),
+            19: GalPinAssignment(pin_number=19, net_name="CONST_LO", direction="OUTPUT_COMB", equation="'b'0"),
+        },
+        absorbed_cones=[
+            LogicCone(output_net="CONST_HI", mode=MacrocellMode.COMBINATIONAL, sop_terms=["'b'1"], input_nets=[], product_term_count=1, source_refs={"U1"}),
+            LogicCone(output_net="CONST_LO", mode=MacrocellMode.COMBINATIONAL, sop_terms=["'b'0"], input_nets=[], product_term_count=1, source_refs={"U1"}),
+        ],
+    )
+    pld_path, jed_path = export_cupl_and_jedec(gal=gal, project_name="const_test", output_dir=tmp_path, compile_jedec=True)
+    pld_txt = pld_path.read_text(encoding="utf-8")
+    assert "CONST_HI = VCC" in pld_txt
+    assert "CONST_LO = GND" in pld_txt
+    if shutil.which("galasm"):
+        assert jed_path is not None and jed_path.exists()
