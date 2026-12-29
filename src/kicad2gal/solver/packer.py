@@ -103,13 +103,15 @@ class _BinState:
         clocks = {c.clock_net for c in trial if c.clock_net}
         if len(clocks) > 1:
             return False
+        out_nets = {c.output_net for c in trial}
+        if clocks & out_nets:
+            return False
 
         # In GAL16V8 complex mode, pins 12 & 19 cannot be inputs (16 usable signal pins total)
         usable_pins = 16 if self.dev_type == "GAL16V8" else (total_pkg_pins - 2)
         max_pins = usable_pins - (cfg.reserve_spare_inputs + cfg.reserve_spare_olmcs)
 
-        out_nets = {c.output_net for c in trial}
-        ext_in = {inp for c in trial for inp in c.input_nets if inp not in out_nets}
+        ext_in = {inp for c in trial for inp in c.input_nets if inp not in out_nets and inp not in clocks}
         return (len(ext_in) + len(trial) + len(clocks)) <= max_pins
 
 def _net_matches(actual_net: str, rule_net: str) -> bool:
@@ -174,7 +176,7 @@ def solve_gal_consolidation(
         )
         absorbed_discrete = {
             r for c in required_cones for r in c.source_refs
-            if r in components and r not in eligible_set and not components[r].lib_id.endswith(":R")
+            if r in components and r not in eligible_set and r.upper().startswith(("Q", "D"))
         }
         if (removable_count + len(absorbed_discrete) - len(bins)) < cfg.min_net_package_reduction:
             continue
@@ -411,7 +413,7 @@ def _assign_physical_pins(
     all_in_pins = [p for p in (input_pool + extra_inputs) if p not in gal.pinout]
 
     output_nets = {c.output_net for c in cones}
-    ext_inputs = sorted({inp for c in cones for inp in c.input_nets if inp not in output_nets})
+    ext_inputs = sorted({inp for c in cones for inp in c.input_nets if inp not in output_nets and inp != clk_net})
     placed_inputs: set[str] = set()
 
     for pin_num, target_net in sorted(pin_locks.items()):

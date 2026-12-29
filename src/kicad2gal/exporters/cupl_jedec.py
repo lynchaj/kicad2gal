@@ -75,6 +75,45 @@ def export_cupl_and_jedec(
                     gal.pinout[cand] = GalPinAssignment(pin_number=cand, net_name=raw_ar, direction="INPUT")
                     break
 
+    net_to_cupl: dict[str, str] = {}
+    used_cupl: set[str] = {"GND", "VCC", "NC", "AR", "SP"}
+    for p in sorted(gal.pinout.keys()):
+        net = gal.pinout[p].net_name
+        if net in net_to_cupl:
+            continue
+        base = sanitize_cupl_name(net)
+        cand = base
+        idx = 2
+        while cand in used_cupl:
+            suffix = f"_{idx}"
+            cand = f"{base[:8 - len(suffix)]}{suffix}"
+            idx += 1
+        used_cupl.add(cand)
+        net_to_cupl[net] = cand
+
+    def _to_mapped_galasm_expr(rhs_raw: str) -> str:
+        # Sort longest net names first so substring replacement never collides
+        mapped = rhs_raw
+        for net_key in sorted(net_to_cupl.keys(), key=len, reverse=True):
+            mapped = mapped.replace(net_key, f"__CUPL_{net_to_cupl[net_key]}__")
+        out_tokens: list[str] = []
+        for tok in mapped.replace("(", " ( ").replace(")", " ) ").split():
+            if tok == "&":
+                out_tokens.append("*")
+            elif tok == "#":
+                out_tokens.append("+")
+            elif tok in ("(", ")"):
+                out_tokens.append(tok)
+            else:
+                neg = tok.startswith("!")
+                core = tok[1:] if neg else tok
+                if core.startswith("__CUPL_") and core.endswith("__"):
+                    cupl_id = core[7:-2]
+                else:
+                    cupl_id = sanitize_cupl_name(core)
+                out_tokens.append(f"/{cupl_id}" if neg else cupl_id)
+        return " ".join(out_tokens).replace("/ ", "/")
+
     pin_names: list[str] = []
     pin_notes: list[str] = []
     for p in range(1, total_pins + 1):
@@ -83,7 +122,7 @@ def export_cupl_and_jedec(
         elif p == vcc_pin:
             pin_names.append("VCC")
         elif p in gal.pinout:
-            short_name = sanitize_cupl_name(gal.pinout[p].net_name)
+            short_name = net_to_cupl[gal.pinout[p].net_name]
             pin_names.append(short_name)
             pin_notes.append(f"Pin {p:2d}: {short_name:<8} <- {gal.pinout[p].net_name} ({gal.pinout[p].direction})")
         else:
@@ -103,18 +142,16 @@ def export_cupl_and_jedec(
     ]
 
     if gal.global_ar_expr:
-        lines.append(f"AR = {_to_galasm_expr(gal.global_ar_expr)}")
+        lines.append(f"AR = {_to_mapped_galasm_expr(gal.global_ar_expr)}")
 
     for p in sorted(gal.pinout.keys()):
         assign = gal.pinout[p]
         if not assign.direction.startswith("OUTPUT") or not assign.equation:
             continue
-        sig = sanitize_cupl_name(assign.net_name)
-        rhs = _to_galasm_expr(assign.equation)
+        sig = net_to_cupl[assign.net_name]
+        rhs = _to_mapped_galasm_expr(assign.equation)
         if assign.direction == "OUTPUT_REG":
             lines.append(f"{sig}.R = {rhs}")
-            if gal.global_ar_expr and gal.device_type == "GAL22V10":
-                lines.append(f"AR = {_to_galasm_expr(gal.global_ar_expr)}")
         else:
             lines.append(f"{sig} = {rhs}")
 

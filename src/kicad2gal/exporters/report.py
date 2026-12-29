@@ -58,8 +58,8 @@ def export_markdown_report(plan: ConsolidationPlan, output_dir: Path) -> Path:
 
     lines.extend(["", "## 4. Synthesized GAL Pinouts & Net Labels"])
     for gal in plan.synthesized_gals:
-        vcc_pin = 24 if gal.device_type == "GAL22V10" else 20
-        gnd_pin = 12 if gal.device_type == "GAL22V10" else 10
+        vcc_pin = 24 if gal.device_type in ("GAL22V10", "GAL20V8", "PAL20L8", "PAL20R4", "PAL20R6", "PAL20R8") else 20
+        gnd_pin = vcc_pin // 2
         lines.extend(
             [
                 "",
