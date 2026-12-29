@@ -96,6 +96,8 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
         pulse_clk: bool,
     ) -> str:
         full_env = {**env, **reg_state}
+        if gal.clock_net:
+            full_env.setdefault(gal.clock_net, pulse_clk)
         chars: list[str] = []
         for p in range(1, total_pins + 1):
             assign = gal.pinout.get(p)
@@ -165,6 +167,8 @@ def _append_jedec_test_vectors(jed_path: Path, gal: SynthesizedGal, total_pins: 
                 if len(vectors) >= max_vectors:
                     break
                 prev_full = {**env, **reg_state}
+                if gal.clock_net:
+                    prev_full.setdefault(gal.clock_net, True)
                 next_reg: dict[str, bool] = {}
                 for rn in reg_nets:
                     if rn in cone_asts:
