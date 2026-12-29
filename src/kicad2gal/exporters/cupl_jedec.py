@@ -16,11 +16,12 @@ def sanitize_cupl_name(net_name: str, max_len: int = 8) -> str:
         return f"NET_{digest}"
 
     clean = re.sub(r"~\{([^}]+)\}", r"n\1", clean)
+    clean = re.sub(r"^~([A-Za-z0-9_]+)$", r"n\1", clean)
     clean = re.sub(r"^([A-Za-z0-9_]+)#$", r"n\1", clean)
     clean = clean.replace("/", "n").replace("+", "P").replace("-", "_")
     clean = re.sub(r"[^A-Za-z0-9_]", "_", clean)
-    if clean and clean[0].isdigit():
-        clean = f"N_{clean}"
+    if clean and not clean[0].isalpha():
+        clean = f"N{clean}"
     clean = clean or "NC"
     if len(clean) <= max_len:
         return clean
@@ -92,12 +93,8 @@ def export_cupl_and_jedec(
         net_to_cupl[net] = cand
 
     def _to_mapped_galasm_expr(rhs_raw: str) -> str:
-        # Sort longest net names first so substring replacement never collides
-        mapped = rhs_raw
-        for net_key in sorted(net_to_cupl.keys(), key=len, reverse=True):
-            mapped = mapped.replace(net_key, f"__CUPL_{net_to_cupl[net_key]}__")
         out_tokens: list[str] = []
-        for tok in mapped.replace("(", " ( ").replace(")", " ) ").split():
+        for tok in rhs_raw.replace("(", " ( ").replace(")", " ) ").split():
             if tok == "&":
                 out_tokens.append("*")
             elif tok == "#":
@@ -107,10 +104,7 @@ def export_cupl_and_jedec(
             else:
                 neg = tok.startswith("!")
                 core = tok[1:] if neg else tok
-                if core.startswith("__CUPL_") and core.endswith("__"):
-                    cupl_id = core[7:-2]
-                else:
-                    cupl_id = sanitize_cupl_name(core)
+                cupl_id = net_to_cupl.get(core) or sanitize_cupl_name(core)
                 out_tokens.append(f"/{cupl_id}" if neg else cupl_id)
         return " ".join(out_tokens).replace("/ ", "/")
 
