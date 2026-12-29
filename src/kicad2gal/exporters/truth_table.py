@@ -5,7 +5,16 @@ from itertools import product
 from pathlib import Path
 
 from kicad2gal.models import MacrocellMode, SynthesizedGal
-from kicad2gal.synthesis.boolean_expr import eval_node, parse_equation_rhs
+from kicad2gal.synthesis.boolean_expr import BoolNode, eval_node, parse_equation_rhs
+
+
+def _collect_vars(node: BoolNode) -> set[str]:
+    if node.op == "VAR":
+        return {str(node.val)}
+    found: set[str] = set()
+    for arg in node.args:
+        found |= _collect_vars(arg)
+    return found
 
 
 def export_truth_table_csv(gal: SynthesizedGal, output_dir: Path) -> Path:
@@ -18,33 +27,26 @@ def export_truth_table_csv(gal: SynthesizedGal, output_dir: Path) -> Path:
         for p in sorted(gal.pinout.keys())
         if gal.pinout[p].direction == "INPUT"
     ]
-    def _collect_vars(node) -> set[str]:
-        if node.op == "VAR":
-            return {str(node.val)}
-        found: set[str] = set()
-        for arg in getattr(node, "args", ()):
-            found |= _collect_vars(arg)
-        return found
-
-    ast_vars = {v for _, ast in cone_asts.values() for v in _collect_vars(ast)}
-    feedback_inputs = sorted(v for v in ast_vars if v not in pin_inputs)
-    inputs = pin_inputs + feedback_inputs
     outputs = [
         gal.pinout[p].net_name
         for p in sorted(gal.pinout.keys())
         if gal.pinout[p].direction.startswith("OUTPUT")
     ]
 
+    cone_asts = {
+        c.output_net: (c.mode, parse_equation_rhs(" | ".join(c.sop_terms), {}))
+        for c in gal.absorbed_cones
+    }
+
+    ast_vars = {v for _, ast in cone_asts.values() for v in _collect_vars(ast)}
+    feedback_inputs = sorted(v for v in ast_vars if v not in pin_inputs)
+    inputs = pin_inputs + feedback_inputs
+
     header: list[str] = []
     if gal.clock_net:
         header.append(gal.clock_net)
     header.extend(inputs)
     header.extend(outputs)
-
-    cone_asts = {
-        c.output_net: (c.mode, parse_equation_rhs(" | ".join(c.sop_terms), {}))
-        for c in gal.absorbed_cones
-    }
 
     rows: list[list[str]] = []
     # Cap truth-table expansion at 10 inputs (1024 rows) to keep CSV files fast & readable
@@ -75,4 +77,3 @@ def export_truth_table_csv(gal: SynthesizedGal, output_dir: Path) -> Path:
         writer.writerows(rows)
 
     return csv_path
-
