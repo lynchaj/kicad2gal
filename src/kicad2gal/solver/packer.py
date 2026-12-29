@@ -154,6 +154,8 @@ def solve_gal_consolidation(
     best_score = 0
     best_bins: list[_BinState] = []
 
+    max_supported_pt = max((_PLD_CAPABILITIES[d][2] for d in cfg.allowed_devices if d in _PLD_CAPABILITIES), default=16)
+    unfit_refs = {r for c in cones if c.product_term_count > max_supported_pt for r in c.source_refs}
     eligible_set = set(eligible_refs)
     num_ics = len(eligible_refs)
     for mask in range(1, 1 << num_ics):
