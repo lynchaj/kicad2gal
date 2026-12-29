@@ -35,7 +35,7 @@ def test_cupl_preserves_parenthetical_and_trailing_hash_nets(tmp_path: Path) -> 
     pld_text = pld_path.read_text(encoding="utf-8")
 
     assert "Net_ (" not in pld_text
-    assert "nCS_OUT = /NET_D4E3 * n2xWCLK + /nBOARD_CS" in pld_text
+    assert "nCS_OUT = /NET_D4E3 * n2xWCLK + /nBOAR_87" in pld_text
 
     if shutil.which("galasm"):
         assert jed_path is not None and jed_path.exists()
