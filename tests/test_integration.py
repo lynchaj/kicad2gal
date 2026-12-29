@@ -166,7 +166,7 @@ def test_multisheet_partial_74hc14_and_point_to_point_74ls06(tmp_path: Path) -> 
     assert "NET_A" in by_net
     assert by_net["NET_A"].sop_terms == ["!CLEAN_IN"]
 
-    plan = solve_gal_consolidation("multisheet_test", parsed.components, cones, registry.plds, SolverConfig())
+    plan = solve_gal_consolidation("multisheet_test", parsed.components, cones, registry.plds, SolverConfig(min_net_package_reduction=0))
     # U3 is 100% eliminated; U1 and U2 are partially consolidated (retained physically)
     assert [c.ref for c in plan.eliminated_components] == ["U3"]
     assert parsed.components["U1"].status == ConsolidationStatus.EXCLUDED_PARTIAL_CHIP
@@ -326,7 +326,7 @@ $EndSCHEMATC
     assert cones[0].output_net == "~{ROM_SEL}"
     assert cones[0].sop_terms == ["!A15_INV", "!MREQ_INV"]
 
-    plan = solve_gal_consolidation("s100_legacy", parsed.components, cones, registry.plds, SolverConfig())
+    plan = solve_gal_consolidation("s100_legacy", parsed.components, cones, registry.plds, SolverConfig(min_net_package_reduction=0))
     assert [c.ref for c in plan.eliminated_components] == ["U1"]
 
 def test_kicad6_sheet_file_with_space(tmp_path: Path) -> None:

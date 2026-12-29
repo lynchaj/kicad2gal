@@ -38,6 +38,7 @@ class SolverConfig:
     inter_gal_bridge_cost: int = 5
     reserve_spare_inputs: int = 1
     reserve_spare_olmcs: int = 1
+    min_net_package_reduction: int = 1
     max_solve_time_sec: int = 30
     pin_locking: dict[str, dict[int, str]] = field(default_factory=dict)
 
@@ -175,7 +176,7 @@ def solve_gal_consolidation(
             r for c in required_cones for r in c.source_refs
             if r in components and r not in eligible_set and not components[r].lib_id.endswith(":R")
         }
-        if (removable_count + len(absorbed_discrete)) <= len(bins):
+        if (removable_count + len(absorbed_discrete) - len(bins)) < cfg.min_net_package_reduction:
             continue
         gal_cost = sum(
             cfg.gal16v8_cost

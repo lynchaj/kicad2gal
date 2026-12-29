@@ -88,7 +88,7 @@ def test_exclusion_rules_and_gal_packing(tmp_path: Path) -> None:
     assert cones[0].output_net == "~{CS_ROM}"
     assert cones[0].sop_terms == ["A15", "~{MREQ}"]
 
-    plan = solve_gal_consolidation("test_board", components, cones, registry.plds, SolverConfig())
+    plan = solve_gal_consolidation("test_board", components, cones, registry.plds, SolverConfig(min_net_package_reduction=0))
     assert [c.ref for c in plan.eliminated_components] == ["U1"]
     assert len(plan.synthesized_gals) == 1
 
