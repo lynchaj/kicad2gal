@@ -204,6 +204,13 @@ def _audit_single_unit(
                 return False, f"Open-collector output '{net.name}' is exposed on external connector."
             if len(net.drivers) > 1 and not is_open_collector:
                 return False, f"Output '{net.name}' has multiple non-open-collector drivers."
+            if len(net.drivers) > 1 and is_open_collector:
+                for drv_ref, drv_pin in net.drivers:
+                    drv_comp = components.get(drv_ref)
+                    if not drv_comp:
+                        continue
+                    if drv_comp.status == ConsolidationStatus.EXCLUDED_DEVICE_RULE or drv_comp.status == ConsolidationStatus.EXCLUDED_USER_OVERRIDE:
+                        return False, f"Open-collector output '{net.name}' shares net with non-absorbable driver ({drv_ref})."
 
     if conds.get("require_constant_enable"):
         pin_to_yaml_role: dict[str, str] = {}

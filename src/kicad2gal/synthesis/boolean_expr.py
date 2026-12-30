@@ -135,11 +135,14 @@ def _simplify_ast(node: BoolNode) -> BoolNode:
     return node
 
 def _prune_sop(terms: list[frozenset[str]]) -> list[frozenset[str]]:
-    """Deduplicates and absorbs redundant product terms (A | A&B -> A) in-flight."""
+    """Deduplicates and absorbs redundant product terms (A | A&B -> A, A | !A -> 1) in-flight."""
     if not terms:
         return []
     unique = sorted(set(terms), key=len)
     if len(unique[0]) == 0:
+        return [frozenset()]
+    singletons = {next(iter(t)) for t in unique if len(t) == 1}
+    if any((lit[1:] if lit.startswith("!") else f"!{lit}") in singletons for lit in singletons):
         return [frozenset()]
     minimal: list[frozenset[str]] = []
     for term in unique:
@@ -209,8 +212,11 @@ def minimize_to_sop(node: BoolNode) -> tuple[list[str], list[str]]:
     if not raw_terms:
         return [], ["'b'0"]
 
-    # Remove duplicates and absorbed terms (A | (A & B) -> A)
+    # Remove duplicates, tautologies (A | !A -> 1), and absorbed terms (A | (A & B) -> A)
     unique_terms = sorted(set(raw_terms), key=len)
+    singletons = {next(iter(t)) for t in unique_terms if len(t) == 1}
+    if any((lit[1:] if lit.startswith("!") else f"!{lit}") in singletons for lit in singletons):
+        return [], ["'b'1"]
     minimal: list[frozenset[str]] = []
     for term in unique_terms:
         if any(existing.issubset(term) for existing in minimal):

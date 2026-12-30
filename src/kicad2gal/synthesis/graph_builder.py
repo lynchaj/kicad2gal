@@ -352,9 +352,29 @@ def _find_boundary_outputs(
     boundaries: set[str] = set()
     seq_clocks = {c.clock_net for c in sequential_cones if c.clock_net}
 
+    _POWER_NAMES = {"+12V", "-12V", "+5V", "-5V", "+3.3V", "+3V3", "VCC", "VDD", "VDD_5V", "GND", "VSS", "VPP"}
+
     for net_name in net_drivers:
         net = nets.get(net_name)
         if not net:
+            continue
+        clean_upper = net_name.split(":")[-1].upper()
+        if net.is_power or clean_upper in _POWER_NAMES:
+            continue
+        # Never drive a net with a totem-pole GAL output if an un-absorbed physical driver remains on that net
+        has_retained_driver = False
+        for drv_ref, drv_pin in net.drivers:
+            drv_comp = components.get(drv_ref)
+            if not drv_comp:
+                continue
+            if drv_comp.status != ConsolidationStatus.ELIGIBLE:
+                has_retained_driver = True
+                break
+            drv_unit_ok = any(u.is_eligible for u in drv_comp.units.values() if drv_pin in u.pins)
+            if not drv_unit_ok:
+                has_retained_driver = True
+                break
+        if has_retained_driver:
             continue
         if net_name in seq_clocks or (not net.receivers and not net_name.startswith("Net-(")):
             boundaries.add(net_name)
