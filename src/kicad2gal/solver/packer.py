@@ -266,11 +266,20 @@ def solve_gal_consolidation(
             eliminated.append(comp)
         elif not _is_fully_removable_ic(comp):
             comp.status = ConsolidationStatus.EXCLUDED_PARTIAL_CHIP
-            absorbed_u = sorted(u.unit_number for u in comp.units.values() if not u.is_unused and u.is_eligible)
-            kept_u = sorted(u.unit_number for u in comp.units.values() if not u.is_unused and not u.is_eligible)
-            comp.status_reason = (
-                f"Retained physically (units {kept_u} non-absorbable); units {absorbed_u} absorbed into GAL (freed as spares)."
+            absorbed_u = (
+                sorted(u.unit_number for u in comp.units.values() if not u.is_unused and u.is_eligible)
+                if packed_cone_ids
+                else []
             )
+            kept_u = sorted(u.unit_number for u in comp.units.values() if not u.is_unused and not u.is_eligible)
+            if absorbed_u:
+                comp.status_reason = (
+                    f"Retained physically (units {kept_u} non-absorbable); units {absorbed_u} absorbed into GAL (freed as spares)."
+                )
+            else:
+                comp.status_reason = (
+                    f"Retained physically (units {kept_u} non-absorbable; remaining units not packed for 0 net package savings)."
+                )
             retained.append(comp)
         else:
             comp.status = ConsolidationStatus.EXCLUDED_PARTIAL_CHIP
