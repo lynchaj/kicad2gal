@@ -11,6 +11,7 @@ from kicad2gal.exporters.eprom_verilog import export_eprom_lut, export_portable_
 from kicad2gal.exporters.report import export_markdown_report
 from kicad2gal.exporters.truth_table import export_truth_table_csv
 from kicad2gal.models import ConsolidationStatus
+from kicad2gal.parser.cupl_reader import load_existing_pld
 from kicad2gal.parser.schematic import parse_kicad_project
 from kicad2gal.rules.device_loader import load_device_registry
 from kicad2gal.rules.exclusion_engine import RuleAuditConfig, evaluate_components
@@ -109,6 +110,7 @@ def build_consolidation(
     eprom: str | None = typer.Option(None, "--eprom", help="Tier-2 PROM/EPROM LUT target (e.g. 74S288, 82S129, 27C64, 28C256)"),
     emit_verilog: bool = typer.Option(False, "--emit-verilog", help="Tier-3 portable Verilog (.v) hand-off for CPLDs"),
     devices_dir: Path = typer.Option(DEFAULT_DEVICES_DIR, "--devices-dir", help="Path to devices/"),
+    existing_pld: list[str] | None = typer.Option(None, "--existing-pld", help="Reprogram/absorb into existing PLD, e.g. U11:path/to/CUPL.PLD"),
     no_jedec: bool = typer.Option(False, "--no-jedec", help="Skip invoking galasm for .jed compilation"),
 ) -> None:
     """Synthesizes consolidation plan; writes files ONLY when -o/--output-dir is specified."""
@@ -135,7 +137,25 @@ def build_consolidation(
         matched_specs = evaluate_components(parsed.components, parsed.nets, registry, rule_cfg)
         st.update('[cyan]Synthesizing logic cones...[/cyan]')
         cones = build_logic_cones(parsed.components, parsed.nets, matched_specs)
-    plan = solve_gal_consolidation(parsed.project_name, parsed.components, cones, registry.plds, solver_cfg)
+    loaded_existing = []
+    for entry in (raw_cfg or {}).get("existing_plds") or []:
+        if isinstance(entry, dict) and entry.get("ref") and entry.get("pld_file"):
+            p = Path(entry["pld_file"])
+            if not p.is_absolute() and config_path.exists():
+                p = config_path.parent / p
+            loaded_existing.append(load_existing_pld(str(entry["ref"]), p, parsed.components))
+    for spec_str in existing_pld or []:
+        if ":" in spec_str:
+            eref, epath = spec_str.split(":", 1)
+            loaded_existing.append(load_existing_pld(eref.strip(), Path(epath.strip()), parsed.components))
+    plan = solve_gal_consolidation(
+        parsed.project_name,
+        parsed.components,
+        cones,
+        registry.plds,
+        solver_cfg,
+        existing_plds=loaded_existing or None,
+    )
 
     if output_dir is None:
         # Read-only stdout mode: render everything in a temporary directory and print to stdout

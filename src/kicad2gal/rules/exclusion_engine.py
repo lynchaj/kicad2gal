@@ -233,7 +233,7 @@ def _audit_single_unit(
                 en_label = pconn.pin_name or yaml_role
                 if not pconn.net_name or pconn.is_no_connect:
                     return False, f"Tri-state enable '{en_label}' is floating."
-                clean_en = pconn.net_name.split(":")[-1].upper()
+                clean_en = _resolve_jumper_power_net(pconn.net_name, nets, components)
                 if clean_en not in ("GND", "VSS", "+5V", "VCC", "VDD", "VDD_5V"):
                     return False, f"Tri-state enable '{en_label}' ('{pconn.net_name}') is dynamically driven."
                 is_act_low = yaml_role.endswith("_N") or role.endswith("_N") or role.startswith("~")
@@ -255,3 +255,34 @@ def _audit_single_unit(
                             return False, f"Clock net '{pin.net_name}' driven by discrete logic ({drv_ref})."
 
     return True, ""
+
+
+def _resolve_jumper_power_net(
+    net_name: str,
+    nets: dict[str, Net],
+    components: dict[str, PhysicalComponent],
+) -> str:
+    """Resolves direct power rails or single-hop 0-ohm jumper nets (e.g. ZERO->GND, ONE->+5V)."""
+    clean = net_name.split(":")[-1].upper()
+    power_rails = {"GND", "VSS", "+5V", "VCC", "VDD", "VDD_5V"}
+    if clean in power_rails:
+        return clean
+    net = nets.get(net_name)
+    if not net:
+        return clean
+    for ref, _ in net.drivers + net.receivers:
+        comp = components.get(ref)
+        if not comp:
+            continue
+        val_up = comp.value.strip().upper()
+        is_res = comp.lib_id.endswith(":R") or "-R-" in comp.lib_id or "JUMPER" in comp.lib_id.upper()
+        if is_res and val_up in ("0", "0R", "0OHM", "0.0", "JUMPER", "SHORT"):
+            u1 = comp.units.get(1)
+            if not u1:
+                continue
+            others = [p.net_name for p in u1.pins.values() if p.net_name and p.net_name != net_name]
+            if len(others) == 1:
+                other_clean = others[0].split(":")[-1].upper()
+                if other_clean in power_rails:
+                    return other_clean
+    return clean

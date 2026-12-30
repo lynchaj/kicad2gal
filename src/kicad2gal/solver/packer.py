@@ -138,6 +138,7 @@ def solve_gal_consolidation(
     cones: list[LogicCone],
     pld_specs: dict[str, dict[str, Any]],
     config: SolverConfig | None = None,
+    existing_plds: list[Any] | None = None,
 ) -> ConsolidationPlan:
     """Packs LogicCones into the optimal mix of Tier-1 GAL/PAL packages."""
     cfg = config or SolverConfig()
@@ -182,6 +183,55 @@ def solve_gal_consolidation(
         groups.append(sorted(comp_grp))
 
     best_bins: list[_BinState] = []
+    existing_refs: set[str] = set()
+    if existing_plds:
+        from kicad2gal.synthesis.boolean_expr import BoolNode, minimize_to_sop, parse_equation_rhs
+        existing_out_asts: dict[str, BoolNode] = {}
+        for idx, epld in enumerate(existing_plds):
+            existing_refs.add(epld.ref)
+            gal_key = f"GAL{idx + 1}"
+            locks = cfg.pin_locking.setdefault(gal_key, {})
+            synthesized_outs = {c.output_net for c in cones}
+            epld_outs = {c.output_net for c in epld.cones}
+            for pnum, net_n in epld.pin_to_net.items():
+                if epld.device_type == "GAL22V10" and pnum in (12, 24):
+                    continue
+                if epld.device_type != "GAL22V10" and pnum in (10, 20):
+                    continue
+                # If a former input pin (e.g. Pin 3 = CSxRTC) is now synthesized by absorbed logic,
+                # release the input pin so its new cone lands on a valid OLMC pin.
+                if net_n in synthesized_outs and net_n not in epld_outs:
+                    continue
+                locks.setdefault(pnum, net_n)
+            for c in epld.cones:
+                rhs = " | ".join(f"({t})" for t in c.sop_terms)
+                existing_out_asts[c.output_net] = parse_equation_rhs(rhs, {})
+            best_bins.append(_BinState(dev_type=epld.device_type, cones=list(epld.cones)))
+
+        if existing_out_asts:
+            flattened_cones: list[LogicCone] = []
+            for c in cones:
+                if set(c.input_nets) & set(existing_out_asts.keys()):
+                    rhs = " | ".join(f"({t})" for t in c.sop_terms)
+                    ast = parse_equation_rhs(rhs, existing_out_asts)
+                    in_vars, sop_terms = minimize_to_sop(ast)
+                    flattened_cones.append(
+                        LogicCone(
+                            output_net=c.output_net,
+                            mode=c.mode,
+                            input_nets=in_vars,
+                            sop_terms=sop_terms,
+                            product_term_count=len(sop_terms),
+                            clock_net=c.clock_net,
+                            reset_net=c.reset_net,
+                            preset_net=c.preset_net,
+                            source_refs=c.source_refs,
+                            combinational_depth=c.combinational_depth,
+                        )
+                    )
+                else:
+                    flattened_cones.append(c)
+            cones = flattened_cones
 
     for grp in groups:
         grp_set = set(grp)
@@ -239,6 +289,20 @@ def solve_gal_consolidation(
         key=lambda d: _bin_cost(d, cfg),
     )
     if dev_order and len(best_bins) > 1:
+        if existing_plds:
+            merged_any = True
+            while merged_any and len(best_bins) > 1:
+                merged_any = False
+                for i in range(len(existing_plds)):
+                    for j in range(len(existing_plds), len(best_bins)):
+                        fused = _try_pack_all(best_bins[i].cones + best_bins[j].cones, best_bins[i].dev_type, cfg, bin_index=i)
+                        if fused is not None:
+                            best_bins[i] = fused
+                            best_bins.pop(j)
+                            merged_any = True
+                            break
+                    if merged_any:
+                        break
         best_bins = _merge_sparse_bins(best_bins, dev_order, cfg)
 
     synthesized_gals = [
@@ -257,6 +321,11 @@ def solve_gal_consolidation(
     retained: list[PhysicalComponent] = []
 
     for ref, comp in sorted(components.items()):
+        if ref in existing_refs:
+            comp.status = ConsolidationStatus.ELIGIBLE
+            comp.status_reason = "Existing PLD upgraded/reprogrammed in-place with absorbed glue logic."
+            eliminated.append(comp)
+            continue
         if comp.status != ConsolidationStatus.ELIGIBLE:
             retained.append(comp)
             continue
