@@ -234,6 +234,13 @@ def solve_gal_consolidation(
 
         best_bins.extend(grp_best_bins)
 
+    dev_order = sorted(
+        [d for d in cfg.allowed_devices if d in _PLD_CAPABILITIES],
+        key=lambda d: _bin_cost(d, cfg),
+    )
+    if dev_order and len(best_bins) > 1:
+        best_bins = _merge_sparse_bins(best_bins, dev_order, cfg)
+
     synthesized_gals = [
         _assign_physical_pins(
             f"GAL{i + 1}",

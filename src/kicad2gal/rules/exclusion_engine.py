@@ -153,7 +153,7 @@ def _evaluate_units_conditionally(
             unit.is_eligible = False
             continue
 
-        unit_ok, reason = _audit_single_unit(comp, unit, conds, is_open_collector, nets, components)
+        unit_ok, reason = _audit_single_unit(comp, unit, spec, conds, is_open_collector, nets, components)
         unit.is_eligible = unit_ok
         unit.exclusion_reason = "" if unit_ok else reason
         if unit_ok:
@@ -180,6 +180,7 @@ def _evaluate_units_conditionally(
 def _audit_single_unit(
     comp: PhysicalComponent,
     unit: ComponentUnit,
+    spec: LogicDeviceSpec,
     conds: dict[str, Any],
     is_open_collector: bool,
     nets: dict[str, Net],
@@ -205,15 +206,30 @@ def _audit_single_unit(
                 return False, f"Output '{net.name}' has multiple non-open-collector drivers."
 
     if conds.get("require_constant_enable"):
+        pin_to_yaml_role: dict[str, str] = {}
+        for pkg in (spec.packages or {}).values():
+            raw_units = pkg.get("units") or []
+            iter_units = raw_units.values() if isinstance(raw_units, dict) else raw_units
+            for u in iter_units:
+                if u.get("unit") == unit.unit_number:
+                    for rname, pnum in (u.get("inputs") or {}).items():
+                        pin_to_yaml_role[str(pnum)] = str(rname).upper()
         for pconn in unit.pins.values():
+            yaml_role = pin_to_yaml_role.get(str(pconn.pin_number), "")
             role = (pconn.pin_name or "").upper()
-            if role.startswith("OE") or role in ("~{OE}", "~{1OE}", "~{2OE}", "1G", "2G", "~{1G}", "~{2G}"):
+            is_oe_pin = (
+                yaml_role.startswith("OE")
+                or role.startswith("OE")
+                or role in ("C", "~{C}", "E", "~{E}", "G", "~{G}", "EN", "~{EN}", "~{OE}", "~{1OE}", "~{2OE}", "1G", "2G", "~{1G}", "~{2G}")
+            )
+            if is_oe_pin:
+                en_label = pconn.pin_name or yaml_role
                 if not pconn.net_name or pconn.is_no_connect:
-                    return False, f"Tri-state enable '{pconn.pin_name}' is floating."
+                    return False, f"Tri-state enable '{en_label}' is floating."
                 clean_en = pconn.net_name.split(":")[-1].upper()
                 if clean_en not in ("GND", "VSS", "+5V", "VCC", "VDD", "VDD_5V"):
-                    return False, f"Tri-state enable '{pconn.pin_name}' ('{pconn.net_name}') is dynamically driven."
-                is_act_low = role.endswith("_N") or role.startswith("~")
+                    return False, f"Tri-state enable '{en_label}' ('{pconn.net_name}') is dynamically driven."
+                is_act_low = yaml_role.endswith("_N") or role.endswith("_N") or role.startswith("~")
                 if is_act_low and clean_en not in ("GND", "VSS"):
                     return False, f"Active-low tri-state enable '{pconn.pin_name}' is tied HIGH (permanently disabled)."
                 if not is_act_low and clean_en not in ("+5V", "VCC", "VDD", "VDD_5V"):
