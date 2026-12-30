@@ -544,3 +544,73 @@ def test_batch_a_and_b_new_logic_devices() -> None:
     assert len(cones) == 1
     assert cones[0].output_net == "nROM_CS"
     assert cones[0].sop_terms == ["!A14", "!A15"]
+
+
+def test_tristate_c_pin_power_rail_and_tautology_guards() -> None:
+    # 1. KiCad legacy 74LS125 uses pin_name "C" for active-low OE_N; dynamically driven "C" must be excluded.
+    u_125 = PhysicalComponent(
+        ref="U1",
+        value="74LS125",
+        lib_id="74xx:74LS125",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(
+                1,
+                {
+                    "1": PinConnection("1", "C", "~RTC_RD"),
+                    "2": PinConnection("2", "A", "RTC_IN"),
+                    "3": PinConnection("3", "Y", "D0"),
+                },
+            )
+        },
+    )
+    # 2. Open-collector 74LS06 sharing a net with an excluded CPU (/AS) or tied to +12V must not drive totem-pole outputs.
+    u_cpu = PhysicalComponent(ref="U2", value="MC68000", lib_id="Motorol:MC68000", voltage_domain=VoltageDomain.V5)
+    u_oc = PhysicalComponent(
+        ref="U3",
+        value="74LS06",
+        lib_id="74xx:74LS06",
+        voltage_domain=VoltageDomain.V5,
+        units={
+            1: ComponentUnit(1, {"1": PinConnection("1", "A", "+5V"), "2": PinConnection("2", "Y", "/AS")}),
+            2: ComponentUnit(2, {"3": PinConnection("3", "A", "+5V"), "4": PinConnection("4", "Y", "+12V")}),
+        },
+    )
+    # 3. Complementary literals X | !X must collapse to constant 'b'1 (VCC).
+    u_inv = PhysicalComponent(
+        ref="U4",
+        value="74LS04",
+        lib_id="74xx:74LS04",
+        voltage_domain=VoltageDomain.V5,
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "A", "STROBE"), "2": PinConnection("2", "Y", "nSTROBE")})},
+    )
+    u_or = PhysicalComponent(
+        ref="U5",
+        value="74LS32",
+        lib_id="74xx:74LS32",
+        voltage_domain=VoltageDomain.V5,
+        units={1: ComponentUnit(1, {"1": PinConnection("1", "A", "STROBE"), "2": PinConnection("2", "B", "nSTROBE"), "3": PinConnection("3", "Y", "ALWAYS_HI")})},
+    )
+    components = {"U1": u_125, "U2": u_cpu, "U3": u_oc, "U4": u_inv, "U5": u_or}
+    nets = {
+        "+5V": Net(name="+5V", is_power=True),
+        "+12V": Net(name="+12V", drivers=[("U3", "4")]),
+        "~RTC_RD": Net(name="~RTC_RD", receivers=[("U1", "1")]),
+        "RTC_IN": Net(name="RTC_IN", receivers=[("U1", "2")]),
+        "D0": Net(name="D0", drivers=[("U1", "3")]),
+        "/AS": Net(name="/AS", drivers=[("U2", "6"), ("U3", "2")]),
+        "STROBE": Net(name="STROBE", receivers=[("U4", "1"), ("U5", "1")]),
+        "nSTROBE": Net(name="nSTROBE", drivers=[("U4", "2")], receivers=[("U5", "2")]),
+        "ALWAYS_HI": Net(name="ALWAYS_HI", drivers=[("U5", "3")]),
+    }
+    registry = load_device_registry(DEVICES_DIR)
+    matched = evaluate_components(components, nets, registry, RuleAuditConfig())
+    assert components["U1"].status != ConsolidationStatus.ELIGIBLE
+    assert not components["U3"].units[1].is_eligible
+
+    cones = build_logic_cones(components, nets, matched)
+    out_map = {c.output_net: c for c in cones}
+    assert "D0" not in out_map
+    assert "/AS" not in out_map
+    assert "+12V" not in out_map
+    assert out_map["ALWAYS_HI"].sop_terms == ["'b'1"]
